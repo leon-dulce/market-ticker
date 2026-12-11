@@ -4,6 +4,15 @@ from pathlib import Path
 
 import pytest
 
+
+def pytest_configure(config):
+    # macOS limits a Unix socket path to 104 bytes and pytest's default temp dir sits deep in
+    # /var/folders/..., so tests that start the app (its IPC socket lives under tmp_path) would
+    # fail to listen. Use a short, fresh base dir there unless one was given.
+    if sys.platform == "darwin" and not config.option.basetemp:
+        import tempfile
+        config.option.basetemp = tempfile.mkdtemp(prefix="mt-", dir="/tmp")
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 

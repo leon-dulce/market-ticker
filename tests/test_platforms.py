@@ -135,7 +135,7 @@ def test_windows_autostart(tmp_path):
     a.enable()
     launcher = tmp_path / "LAD" / "market-ticker" / "market-ticker.pyw"
     assert f"sys.path.insert(0, {SRC!r})" in launcher.read_text()
-    assert reg.value == f'"/opt/mt/.venv/bin/python" "{launcher}"'
+    assert reg.value == f'"{Path("/opt/mt/.venv/bin/python")}" "{launcher}"'   # native separators
     assert a.is_enabled()
     a.start_now()
     (cmd,), kw = started[0]

@@ -119,7 +119,8 @@ def test_token_file_is_private_and_stable(tmp_path):
     path = tmp_path / "state" / "web_token"
     a = load_token(path)
     assert len(a) >= 20
-    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    if os.name != "nt":   # Windows has no Unix modes; the per-user AppData folder's ACL keeps it private
+        assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
     assert load_token(path) == a
 
 
