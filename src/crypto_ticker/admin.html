@@ -1,0 +1,763 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Crypto Ticker 控制後台</title>
+<style>
+:root {
+  --bg: #121418; --panel: #1b1e24; --panel2: #23272f; --line: #2e333c;
+  --text: #eceef2; --muted: #9298a3; --up: #3ddc84; --down: #ff5c5c; --warn: #f5c542;
+  --accent: #f7931a; --radius: 10px;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 14px/1.5 system-ui, "Noto Sans CJK TC", "Noto Sans TC", sans-serif; }
+header { display: flex; align-items: center; gap: 16px; padding: 14px 20px; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; background: var(--bg); z-index: 2; flex-wrap: wrap; }
+header h1 { font-size: 17px; margin: 0; display: flex; align-items: center; gap: 8px; }
+header h1 .logo { width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: inline-grid; place-items: center; font-size: 14px; font-weight: 700; }
+#status { color: var(--muted); font-size: 13px; }
+nav { display: flex; gap: 4px; margin-left: auto; flex-wrap: wrap; }
+nav button { background: none; border: 0; color: var(--muted); padding: 6px 12px; border-radius: 8px; cursor: pointer; font: inherit; }
+nav button.on { background: var(--panel2); color: var(--text); }
+main { max-width: 1100px; margin: 0 auto; padding: 20px; }
+section { display: none; } section.on { display: block; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+.card h3 { margin: 0 0 4px; font-size: 13px; color: var(--muted); font-weight: 600; }
+.big { font-size: 22px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.sub { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.up { color: var(--up); } .down { color: var(--down); } .muted { color: var(--muted); }
+/* Taiwan stocks: red = up, green = down */
+.twup { color: var(--down); } .twdown { color: var(--up); }
+h2 { font-size: 15px; margin: 26px 0 10px; } h2:first-child { margin-top: 0; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; }
+th:first-child, td:first-child { text-align: left; }
+.tablewrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.tag.long { background: rgba(61,220,132,.15); color: var(--up); }
+.tag.short { background: rgba(255,92,92,.15); color: var(--down); }
+form.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+  display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); align-items: end; }
+label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+input, select { background: var(--panel2); border: 1px solid var(--line); color: var(--text); border-radius: 8px;
+  padding: 7px 9px; font: inherit; width: 100%; }
+input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+label.check { display: flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
+label.check input { width: auto; }
+.seg { display: flex; gap: 0; }
+.seg label { flex: 1; } .seg input { display: none; }
+.seg span { display: block; text-align: center; padding: 7px; border: 1px solid var(--line); background: var(--panel2); cursor: pointer; color: var(--muted); }
+.seg label:first-child span { border-radius: 8px 0 0 8px; } .seg label:last-child span { border-radius: 0 8px 8px 0; }
+.seg input:checked + span.l { background: rgba(61,220,132,.2); color: var(--up); border-color: var(--up); }
+.seg input:checked + span.s { background: rgba(255,92,92,.2); color: var(--down); border-color: var(--down); }
+.seg input:checked + span.n { background: var(--line); color: var(--text); }
+button.btn { background: var(--accent); color: #111; border: 0; border-radius: 8px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+button.btn.ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); font-weight: 500; }
+button.btn.danger { background: none; color: var(--down); border: 1px solid rgba(255,92,92,.4); font-weight: 500; }
+button.small { padding: 3px 10px; font-size: 12px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.hint { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.banner { background: rgba(245,197,66,.12); border: 1px solid rgba(245,197,66,.4); color: var(--warn);
+  padding: 10px 14px; border-radius: var(--radius); margin-bottom: 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner.err { background: rgba(255,92,92,.12); border-color: rgba(255,92,92,.4); color: var(--down); }
+#toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--line);
+  padding: 10px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; }
+#toast.show { opacity: 1; } #toast.err { border-color: var(--down); color: var(--down); }
+.empty { color: var(--muted); padding: 18px; text-align: center; }
+.log-item { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.log-item:last-child { border-bottom: 0; }
+.log-item .t { color: var(--muted); font-size: 12px; }
+.total { display: flex; gap: 24px; flex-wrap: wrap; margin-bottom: 12px; }
+@media (max-width: 600px) { header { padding: 12px 16px; } main { padding: 16px; } nav { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="logo">₿</span>Crypto Ticker 控制後台</h1>
+  <span id="status">連線中…</span>
+  <nav id="tabs">
+    <button data-tab="overview" class="on">總覽</button>
+    <button data-tab="positions">倉位</button>
+    <button data-tab="tw">台股</button>
+    <button data-tab="alerts">通知設定</button>
+    <button data-tab="general">一般</button>
+    <button data-tab="log">通知紀錄</button>
+  </nav>
+</header>
+<main>
+  <div id="authErr" class="banner err" hidden></div>
+  <div id="restartBanner" class="banner" hidden>
+    幣種清單已變更，重新啟動後生效。<button class="btn small" data-act="restart">立即重新啟動</button>
+  </div>
+
+  <!-- 總覽 -->
+  <section id="overview" class="on">
+    <div class="grid" id="coins"></div>
+    <h2>倉位損益</h2>
+    <div class="total" id="totals"></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>幣種</th><th>方向</th><th>數量</th><th>均價</th><th>現價</th><th>漲跌幅</th><th>未實現損益</th><th>報酬率</th><th>停利／停損</th></tr></thead>
+      <tbody id="posLive"></tbody>
+    </table></div>
+    <p class="hint">漲跌幅＝現價相對均價；報酬率＝損益 ÷ 保證金（均價 × 數量 ÷ 槓桿），停利停損以報酬率判斷。價格皆以 USDT 計，括號內為台幣換算。</p>
+  </section>
+
+  <!-- 倉位 -->
+  <section id="positions">
+    <h2 id="posFormTitle">新增倉位</h2>
+    <form class="panel" id="posForm" autocomplete="off">
+      <input type="hidden" name="id">
+      <label>幣種<select name="symbol" class="symSelect" required></select></label>
+      <div><label>方向</label>
+        <div class="seg">
+          <label><input type="radio" name="side" value="long" checked><span class="l">做多</span></label>
+          <label><input type="radio" name="side" value="short"><span class="s">做空</span></label>
+        </div></div>
+      <label>開倉均價（USDT）<input name="entry" inputmode="decimal" required></label>
+      <label>數量（幣）<input name="qty" inputmode="decimal" required></label>
+      <label>槓桿（現貨填 1）<input name="leverage" inputmode="decimal" value="1" required></label>
+      <label>停利報酬率 %（可空白）<input name="tp_pct" inputmode="decimal" placeholder="例如 20"></label>
+      <label>停損報酬率 %（可空白）<input name="sl_pct" inputmode="decimal" placeholder="例如 10"></label>
+      <label>備註<input name="note" maxlength="60"></label>
+      <div class="actions">
+        <button type="submit" class="btn">儲存</button>
+        <button type="button" class="btn ghost" data-act="usePrice">均價填現價</button>
+        <button type="button" class="btn ghost" data-act="cancelPos" hidden>取消編輯</button>
+      </div>
+    </form>
+    <h2>目前倉位</h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>幣種</th><th>方向</th><th>數量</th><th>均價</th><th>槓桿</th><th>停利</th><th>停損</th><th>備註</th><th></th></tr></thead>
+      <tbody id="posList"></tbody>
+    </table></div>
+  </section>
+
+  <!-- 通知設定 -->
+  <section id="alerts">
+    <div class="actions" style="justify-content:space-between;align-items:center">
+      <span class="hint" id="notifierInfo"></span>
+      <button class="btn ghost" data-act="testNotify">傳送測試通知</button>
+    </div>
+
+    <h2>放量通知</h2>
+    <form class="panel" id="volForm">
+      <label class="check"><input type="checkbox" name="enabled">啟用</label>
+      <label>K 線週期<select name="interval">
+        <option>1m</option><option>3m</option><option>5m</option><option>15m</option><option>30m</option><option>1h</option>
+      </select></label>
+      <label>比較前幾根（3–99）<input name="lookback" inputmode="numeric"></label>
+      <label>超過平均幾倍<input name="multiplier" inputmode="decimal"></label>
+      <label>同幣冷卻（分鐘）<input name="cooldown_min" inputmode="decimal"></label>
+      <div class="actions"><button class="btn">儲存</button></div>
+    </form>
+    <p class="hint">當根 K 線（還沒收盤也算）成交量超過前 N 根已收盤 K 線平均的 X 倍就通知，同一根只通知一次。</p>
+
+    <h2>急漲急跌通知</h2>
+    <form class="panel" id="fastForm">
+      <label class="check"><input type="checkbox" name="enabled">啟用</label>
+      <label>時間窗（分鐘）<input name="window_min" inputmode="decimal"></label>
+      <label>漲跌超過 %<input name="pct" inputmode="decimal"></label>
+      <label>同幣冷卻（分鐘）<input name="cooldown_min" inputmode="decimal"></label>
+      <div class="actions"><button class="btn">儲存</button></div>
+    </form>
+    <p class="hint">現價相對時間窗內最低點漲超過 X%（或相對最高點跌超過 X%）就通知。只用 Binance 即時報價判斷。</p>
+
+    <h2>到價通知</h2>
+    <form class="panel" id="paForm" autocomplete="off">
+      <label>幣種<select name="symbol" class="symSelect" required></select></label>
+      <div><label>條件</label>
+        <div class="seg">
+          <label><input type="radio" name="op" value="above" checked><span class="n">漲到 ≥</span></label>
+          <label><input type="radio" name="op" value="below"><span class="n">跌到 ≤</span></label>
+        </div></div>
+      <label>價格（USDT）<input name="price" inputmode="decimal" required></label>
+      <div class="actions"><button class="btn">新增</button></div>
+    </form>
+    <p class="hint">觸發一次後自動停用，可在下方重新啟用。停利／停損通知在「倉位」設定。</p>
+    <div class="tablewrap" style="margin-top:12px"><table>
+      <thead><tr><th>幣種</th><th>條件</th><th>價格</th><th>現價距離</th><th>狀態</th><th></th></tr></thead>
+      <tbody id="paList"></tbody>
+    </table></div>
+  </section>
+
+  <!-- 一般 -->
+  <section id="general">
+    <h2>顯示幣別</h2>
+    <div class="actions">
+      <button class="btn ghost" data-act="currency" data-cur="USDT">USDT</button>
+      <button class="btn ghost" data-act="currency" data-cur="TWD">TWD</button>
+      <span class="hint" id="curInfo"></span>
+    </div>
+    <h2>外觀與幣種</h2>
+    <form class="panel" id="genForm" autocomplete="off">
+      <label style="grid-column: span 2">追蹤幣種（逗號分隔，空白＝用 config.toml）<input name="symbols" placeholder="BTC, ETH"></label>
+      <label>透明度 0.3–1（空白＝預設）<input name="opacity" inputmode="decimal"></label>
+      <label>字體大小 7–32（空白＝預設）<input name="font_size" inputmode="numeric"></label>
+      <div class="actions"><button class="btn">儲存</button></div>
+    </form>
+    <p class="hint">透明度與字體立即套用；幣種要重新啟動。幣種必須是 Binance 上有 USDT 交易對的代號。</p>
+    <h2>K 線圖</h2>
+    <form class="panel" id="chartForm" autocomplete="off">
+      <label>樣式<select name="style">
+        <option value="off">關閉</option>
+        <option value="line">A 每列走勢線</option>
+        <option value="candle">B 每列迷你 K 棒</option>
+        <option value="expand">C 點選展開大圖</option>
+        <option value="area">E 每列面積走勢</option>
+      </select></label>
+      <label>週期<select name="timeframe">
+        <option value="1D">1 日</option><option value="1W">1 週</option><option value="1M">1 月</option><option value="1Y">1 年</option>
+      </select></label>
+      <label>K 棒顏色<select name="colors">
+        <option value="market">依市場（加密幣綠漲紅跌、台股紅漲綠跌）</option>
+        <option value="green_up">全部綠漲紅跌</option>
+        <option value="red_up">全部紅漲綠跌</option>
+      </select></label>
+      <label>K 線視窗週期<select name="window_tf">
+        <option value="1D">1 日</option><option value="1W">1 週</option><option value="1M">1 月</option><option value="1Y">1 年</option>
+      </select></label>
+      <div class="actions"><button class="btn">儲存</button></div>
+    </form>
+    <p class="hint">立即套用。C 樣式：單擊卡片上的某一列展開／收起（雙擊仍是切換幣別，拖曳仍是移動卡片）。K 線視窗（F）：卡片右鍵「K 線圖」→「開啟 K 線視窗」，每個標的一格，可拖曳、縮放、右鍵設定置頂；週期和卡片分開設定，開著關掉程式的話下次會自動再開。卡片右鍵「K 線圖」也能切換樣式與週期。
+      加密幣：1 日＝30 分 K、1 週＝4 小時 K、1 月＝日 K、1 年＝週 K。台股：1 日＝5 分 K、1 週＝60 分 K（今天的盤中資料由程式自己每 5 秒累積，重開後從重開時開始；之前的交易日用 Yahoo 補），1 月＝日 K、1 年＝週 K（證交所／櫃買）。</p>
+    <h2>程式</h2>
+    <div class="actions"><button class="btn ghost" data-act="restart">重新啟動 crypto-ticker</button></div>
+  </section>
+
+  <!-- 台股 -->
+  <section id="tw">
+    <div class="banner" id="twUnknown" hidden></div>
+    <h2>行情 <span class="sub" id="twState"></span></h2>
+    <div class="tablewrap"><table>
+      <thead><tr><th>股票</th><th>現價</th><th>漲跌</th><th>成交量（張）</th><th id="twAvgHead">近 N 日均量</th><th>推估全日／均量</th></tr></thead>
+      <tbody id="twQuotes"></tbody>
+    </table></div>
+    <p class="hint">台股紅漲綠跌。盤中每 5 秒更新（證交所即時行情，約有數秒延遲），收盤後每分鐘更新。</p>
+
+    <h2>倉位損益（已扣手續費與證交稅）</h2>
+    <div class="total" id="twTotals"></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>股票</th><th>方向</th><th>股數</th><th>均價</th><th>現價</th><th>漲跌幅</th><th>淨損益</th><th>費用＋稅</th><th>報酬率</th><th>停利／停損</th><th></th></tr></thead>
+      <tbody id="twPosLive"></tbody>
+    </table></div>
+    <p class="hint">淨損益＝價差 − 買進手續費 − 賣出手續費 − 證交稅（股票 0.3%、代號 00 開頭的 ETF 0.1%）。報酬率＝淨損益 ÷ 自備資金（成本 ÷ 槓桿）。融券借券費未計。</p>
+
+    <h2 id="twPosFormTitle">新增台股倉位</h2>
+    <form class="panel" id="twPosForm" autocomplete="off">
+      <input type="hidden" name="id">
+      <label>股票<select name="symbol" class="twSymSelect" required></select></label>
+      <div><label>方向</label>
+        <div class="seg">
+          <label><input type="radio" name="side" value="long" checked><span class="s">現股／融資</span></label>
+          <label><input type="radio" name="side" value="short"><span class="l">融券</span></label>
+        </div></div>
+      <label>成交均價（元）<input name="entry" inputmode="decimal" required></label>
+      <label>股數（1 張＝1000 股）<input name="qty" inputmode="numeric" placeholder="例如 1000" required></label>
+      <label>槓桿（現股 1；融資約 2.5）<input name="leverage" inputmode="decimal" value="1" required></label>
+      <label>停利報酬率 %（可空白）<input name="tp_pct" inputmode="decimal"></label>
+      <label>停損報酬率 %（可空白）<input name="sl_pct" inputmode="decimal"></label>
+      <label>備註<input name="note" maxlength="60"></label>
+      <div class="actions">
+        <button type="submit" class="btn">儲存</button>
+        <button type="button" class="btn ghost" data-act="twUsePrice">均價填現價</button>
+        <button type="button" class="btn ghost" data-act="twCancelPos" hidden>取消編輯</button>
+      </div>
+    </form>
+    <p class="hint">要先在下方「追蹤股票」加入代號，才能選擇。</p>
+
+    <h2>台股到價通知</h2>
+    <form class="panel" id="twPaForm" autocomplete="off">
+      <label>股票<select name="symbol" class="twSymSelect" required></select></label>
+      <div><label>條件</label>
+        <div class="seg">
+          <label><input type="radio" name="op" value="above" checked><span class="n">漲到 ≥</span></label>
+          <label><input type="radio" name="op" value="below"><span class="n">跌到 ≤</span></label>
+        </div></div>
+      <label>價格（元）<input name="price" inputmode="decimal" required></label>
+      <div class="actions"><button class="btn">新增</button></div>
+    </form>
+    <div class="tablewrap" style="margin-top:12px"><table>
+      <thead><tr><th>股票</th><th>條件</th><th>價格</th><th>現價距離</th><th>狀態</th><th></th></tr></thead>
+      <tbody id="twPaList"></tbody>
+    </table></div>
+
+    <h2>追蹤股票、手續費與放量</h2>
+    <form class="panel" id="twForm" autocomplete="off">
+      <label style="grid-column: span 2">追蹤股票代號（逗號分隔，上市上櫃皆可）<input name="symbols" placeholder="2330, 0050, 8069"></label>
+      <label>手續費折扣（2.8 折填 0.28，不打折填 1）<input name="fee_discount" inputmode="decimal"></label>
+      <label>手續費最低（元）<input name="fee_min" inputmode="decimal"></label>
+      <label class="check"><input type="checkbox" name="vol_enabled">放量通知</label>
+      <label>比較近幾日均量（3–20）<input name="vol_days" inputmode="numeric"></label>
+      <label>推估全日量超過均量幾倍<input name="vol_multiplier" inputmode="decimal"></label>
+      <label>開盤後幾分鐘才判斷<input name="vol_start_min" inputmode="numeric"></label>
+      <div class="actions"><button class="btn">儲存</button></div>
+    </form>
+    <p class="hint">放量：盤中依已交易時間把累計量推估成全日量，超過近 N 日均量 X 倍就通知，每檔每天一次。開盤前段量大、推估偏高，所以預設開盤 30 分鐘後才判斷。急漲急跌通知沿用「通知設定」的設定，只在盤中判斷。</p>
+  </section>
+
+  <!-- 紀錄 -->
+  <section id="log">
+    <h2>最近 50 則通知（重新啟動後清空）</h2>
+    <div class="card" style="padding:0" id="logList"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const qs = new URLSearchParams(location.search);
+// The token is fixed (stored 0600 by the app), so the full URL can be bookmarked.
+// Keep it in the address bar; also remember it so the bare http://127.0.0.1:<port>/ works.
+// A token from the URL is only remembered after the server accepts it, so a stale/typo
+// URL cannot overwrite a good saved token; on 401 we fall back to the saved one once.
+function storedToken() { try { return localStorage.getItem("ct-token"); } catch (e) { return null; } }
+function rememberToken(t) { try { localStorage.setItem("ct-token", t); } catch (e) {} }
+function showTokenInUrl(t) {
+  if (t && qs.get("k") !== t) history.replaceState(null, "", location.pathname + "?k=" + encodeURIComponent(t));
+}
+let token = qs.get("k") || storedToken();
+let tokenVerified = false;
+showTokenInUrl(token);
+
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+let S = null;        // settings
+let L = {};          // live
+let lastSettingsJson = "";
+
+function toast(msg, err = false) {
+  const t = $("#toast");
+  t.textContent = msg; t.className = "show" + (err ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => t.className = "", 2600);
+}
+
+async function api(method, path, body, retried = false) {
+  const opt = { method, headers: { "X-Token": token || "" } };
+  if (method !== "GET") { opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body ?? {}); }
+  const r = await fetch("/api/" + path, opt);
+  let data = null;
+  try { data = await r.json(); } catch (e) {}
+  if (r.status === 401) {
+    const saved = storedToken();
+    if (!retried && saved && saved !== token) {  // URL token wrong: retry with the saved one
+      token = saved; showTokenInUrl(token);
+      return api(method, path, body, true);  // at most one retry per request
+    }
+    showAuthErr(data && data.error); throw new Error("unauthorized");
+  }
+  if (!tokenVerified) { tokenVerified = true; rememberToken(token); }
+  if (!r.ok) throw new Error((data && data.error) || ("HTTP " + r.status));
+  return data;
+}
+function showAuthErr(msg) {
+  const b = $("#authErr"); b.hidden = false;
+  b.textContent = msg || "token 錯誤或已失效，請從小卡片右鍵「開啟控制後台」重新開啟";
+}
+
+// ---- formatting --------------------------------------------------------------
+function fmt(v, cur = "USDT") {
+  if (v === null || v === undefined || !isFinite(v)) return "—";
+  const a = Math.abs(v);
+  if (a > 0 && a < 1) return Number(v.toPrecision(4)).toString();
+  const d = cur === "TWD" ? (a >= 1000 ? 0 : 2) : (a >= 1000 ? 1 : 2);
+  return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+const signed = (v, cur) => (v > 0 ? "+" : v < 0 ? "-" : "") + fmt(Math.abs(v), cur);
+const pct = v => (v === null || v === undefined || !isFinite(v)) ? "—" : (v > 0 ? "+" : "") + v.toFixed(2) + "%";
+const cls = v => v > 0 ? "up" : v < 0 ? "down" : "muted";
+const qtyFmt = q => Number(q).toLocaleString("en-US", { maximumFractionDigits: 8 });
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") e.className = v; else if (k.startsWith("data-")) e.setAttribute(k, v); else e[k] = v;
+  }
+  for (const k of kids) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const sideTag = s => el("span", { class: "tag " + s }, s === "long" ? "做多" : "做空");
+const fx = () => (L.fx && L.fx.rate) || null;
+const twd = v => fx() && v !== null && v !== undefined ? v * fx() : null;
+
+// ---- rendering: live ---------------------------------------------------------
+const STATUS = { live: ["即時", "up"], fallback: ["備援（CoinGecko）", ""], offline: ["離線", "down"], connecting: ["連線中", "muted"] };
+function renderLive() {
+  const [st, sc] = STATUS[L.status] || [L.status || "—", "muted"];
+  $("#status").innerHTML = "";
+  $("#status").append(el("span", { class: sc }, "● " + st), fx() ? `　USDT/TWD ${fx().toFixed(3)}` : "　匯率未取得");
+  $("#restartBanner").hidden = !L.restart_needed;
+
+  const coins = $("#coins"); coins.replaceChildren();
+  for (const c of L.coins || []) {
+    coins.append(el("div", { class: "card" },
+      el("h3", {}, c.symbol + (c.stale ? "（資料過舊）" : "")),
+      el("div", { class: "big" }, fmt(c.usdt), el("span", { class: "sub" }, " USDT")),
+      el("div", { class: "sub" }, (c.twd ? fmt(c.twd, "TWD") + " TWD　" : ""),
+        el("span", { class: cls(c.change) }, "24h " + pct(c.change)))));
+  }
+  if (!(L.coins || []).length) coins.append(el("div", { class: "empty" }, "等待報價…"));
+
+  const tb = $("#posLive"); tb.replaceChildren();
+  let total = 0, margin = 0, n = 0;
+  for (const p of L.positions || []) {
+    const has = p.price !== null && p.price !== undefined;
+    if (has) { total += p.pnl; margin += p.margin; n++; }
+    const pnlTwd = has ? twd(p.pnl) : null;
+    tb.append(el("tr", {},
+      el("td", {}, p.symbol + (p.note ? " · " : ""), el("span", { class: "muted" }, p.note || "")),
+      el("td", {}, sideTag(p.side), p.leverage !== 1 ? ` ${p.leverage}x` : ""),
+      el("td", {}, qtyFmt(p.qty)),
+      el("td", {}, fmt(p.entry)),
+      el("td", { class: p.stale ? "muted" : "" }, has ? fmt(p.price) : "—"),
+      el("td", { class: has ? cls(p.move_pct) : "muted" }, has ? pct(p.move_pct) : "—"),
+      el("td", { class: has ? cls(p.pnl) : "muted" }, has ? signed(p.pnl) + " USDT" : "—",
+        pnlTwd !== null ? el("div", { class: "sub" }, "(" + signed(pnlTwd, "TWD") + " TWD)") : ""),
+      el("td", { class: has ? cls(p.roe) : "muted" }, has ? pct(p.roe) : "—"),
+      el("td", { class: "muted" }, (p.tp_pct ? "+" + p.tp_pct + "%" : "—") + " / " + (p.sl_pct ? "-" + p.sl_pct + "%" : "—"))));
+  }
+  if (!(L.positions || []).length) tb.append(el("tr", {}, el("td", { colSpan: 9, class: "empty" }, "還沒有倉位，到「倉位」分頁新增。")));
+  const tot = $("#totals"); tot.replaceChildren();
+  if (n) {
+    tot.append(
+      el("div", { class: "card" }, el("h3", {}, "總未實現損益"), el("div", { class: "big " + cls(total) }, signed(total) + " USDT"),
+        twd(total) !== null ? el("div", { class: "sub" }, signed(twd(total), "TWD") + " TWD") : ""),
+      el("div", { class: "card" }, el("h3", {}, "總報酬率（對保證金）"), el("div", { class: "big " + cls(total) }, pct(margin ? total / margin * 100 : 0)),
+        el("div", { class: "sub" }, "保證金 " + fmt(margin) + " USDT")));
+  }
+
+  // distance for price alerts
+  for (const tr of $$("#paList tr[data-sym]")) {
+    const c = (L.coins || []).find(c => c.symbol === tr.dataset.sym);
+    const td = $(".dist", tr);
+    if (td) td.textContent = c ? pct((Number(tr.dataset.price) - c.usdt) / c.usdt * 100) : "—";
+  }
+
+  $("#notifierInfo").textContent = L.notifier === "notify-send" ? "通知方式：GNOME 桌面通知（notify-send）" : "通知方式：系統匣訊息（找不到 notify-send）";
+  $("#curInfo").textContent = "目前：" + (L.preferred_currency || L.currency || "USDT") + (L.preferred_currency === "TWD" && !fx() ? "（等待匯率）" : "");
+  for (const b of $$('[data-act="currency"]')) b.className = "btn " + (b.dataset.cur === (L.preferred_currency || L.currency) ? "" : "ghost");
+
+  const log = $("#logList"); log.replaceChildren();
+  for (const a of L.alerts_log || []) {
+    log.append(el("div", { class: "log-item" },
+      el("div", { class: "t" }, new Date(a.ts * 1000).toLocaleString("zh-TW", { hour12: false })),
+      el("div", {}, el("b", {}, a.title)), el("div", { class: "sub" }, a.body)));
+  }
+  if (!(L.alerts_log || []).length) log.append(el("div", { class: "empty" }, "目前沒有通知"));
+}
+
+// ---- rendering: settings (only when changed, so open forms are not clobbered) ---
+function symbolsForSelect() {
+  const set = new Set(L.symbols_active || []);
+  for (const p of S.positions) set.add(p.symbol);
+  return [...set];
+}
+function renderSettings() {
+  for (const sel of $$(".symSelect")) {
+    const keep = sel.value;
+    sel.replaceChildren(...symbolsForSelect().map(s => el("option", { value: s }, s)));
+    if (keep && symbolsForSelect().includes(keep)) sel.value = keep;
+  }
+  const pl = $("#posList"); pl.replaceChildren();
+  for (const p of S.positions) {
+    pl.append(el("tr", {},
+      el("td", {}, p.symbol), el("td", {}, sideTag(p.side)), el("td", {}, qtyFmt(p.qty)), el("td", {}, fmt(p.entry)),
+      el("td", {}, p.leverage + "x"), el("td", {}, p.tp_pct ? "+" + p.tp_pct + "%" : "—"),
+      el("td", {}, p.sl_pct ? "-" + p.sl_pct + "%" : "—"), el("td", { class: "muted" }, p.note || ""),
+      el("td", {}, el("div", { class: "actions", style: "justify-content:flex-end" },
+        el("button", { class: "btn ghost small", "data-act": "editPos", "data-id": p.id }, "編輯"),
+        el("button", { class: "btn danger small", "data-act": "delPos", "data-id": p.id }, "刪除")))));
+  }
+  if (!S.positions.length) pl.append(el("tr", {}, el("td", { colSpan: 9, class: "empty" }, "沒有倉位")));
+
+  const pa = $("#paList"); pa.replaceChildren();
+  for (const a of S.price_alerts) {
+    pa.append(el("tr", { "data-sym": a.symbol, "data-price": a.price },
+      el("td", {}, a.symbol), el("td", {}, a.op === "above" ? "漲到 ≥" : "跌到 ≤"), el("td", {}, fmt(a.price)),
+      el("td", { class: "dist" }, "—"),
+      el("td", { class: a.enabled ? "up" : "muted" }, a.enabled ? "等待中" : "已停用"),
+      el("td", {}, el("div", { class: "actions", style: "justify-content:flex-end" },
+        el("button", { class: "btn ghost small", "data-act": "togglePa", "data-id": a.id }, a.enabled ? "停用" : "重新啟用"),
+        el("button", { class: "btn danger small", "data-act": "delPa", "data-id": a.id }, "刪除")))));
+  }
+  if (!S.price_alerts.length) pa.append(el("tr", {}, el("td", { colSpan: 6, class: "empty" }, "沒有到價通知")));
+
+  fillForm($("#volForm"), S.volume);
+  fillForm($("#fastForm"), S.fast_move);
+  const g = S.general;
+  fillForm($("#genForm"), { symbols: (g.symbols || []).join(", "), opacity: g.opacity ?? "", font_size: g.font_size ?? "" });
+  if (S.chart) fillForm($("#chartForm"), S.chart);
+}
+function fillForm(form, obj) {
+  if (form.contains(document.activeElement) && form.dataset.dirty) return;
+  delete form.dataset.dirty;
+  for (const [k, v] of Object.entries(obj)) {
+    const f = form.elements[k];
+    if (!f) continue;
+    if (f.type === "checkbox") f.checked = !!v; else f.value = v ?? "";
+  }
+}
+function readForm(form, numeric = []) {
+  const out = {};
+  for (const f of form.elements) {
+    if (!f.name) continue;
+    if (f.type === "radio") { if (f.checked) out[f.name] = f.value; continue; }
+    if (f.type === "checkbox") { out[f.name] = f.checked; continue; }
+    let v = f.value.trim();
+    if (numeric.includes(f.name)) v = v === "" ? null : Number(v.replace(/,/g, ""));
+    out[f.name] = v;
+  }
+  return out;
+}
+for (const f of $$("form")) f.addEventListener("input", () => f.dataset.dirty = "1");
+
+// ---- polling -------------------------------------------------------------------
+async function poll() {
+  try {
+    const d = await api("GET", "state");
+    $("#authErr").hidden = true;
+    L = d.live || {};
+    const sj = JSON.stringify(d.settings);
+    if (sj !== lastSettingsJson) { S = d.settings; lastSettingsJson = sj; renderSettings(); renderTwSettings(); }
+    renderLive();
+    renderTwLive();
+  } catch (e) {
+    if (e.message !== "unauthorized") $("#status").textContent = "無法連線到 crypto-ticker（程式沒在執行？）";
+  }
+}
+async function refresh() { lastSettingsJson = ""; await poll(); }
+
+// ---- events --------------------------------------------------------------------
+$("#tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  for (const x of $$("#tabs button")) x.classList.toggle("on", x === b);
+  for (const s of $$("main section")) s.classList.toggle("on", s.id === b.dataset.tab);
+});
+
+function resetPosForm() {
+  const f = $("#posForm"); f.reset(); f.elements.id.value = ""; delete f.dataset.dirty;
+  $("#posFormTitle").textContent = "新增倉位"; $('[data-act="cancelPos"]').hidden = true;
+  if (S) renderSettings();
+}
+$("#posForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = readForm(e.target, ["entry", "qty", "leverage", "tp_pct", "sl_pct"]);
+  if (!body.id) delete body.id;
+  try { await api("POST", "positions", body); toast("倉位已儲存"); resetPosForm(); await refresh(); }
+  catch (err) { toast(err.message, true); }
+});
+$("#paForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = readForm(e.target, ["price"]); body.enabled = true;
+  try { await api("POST", "price_alerts", body); toast("已新增到價通知"); e.target.elements.price.value = ""; delete e.target.dataset.dirty; await refresh(); }
+  catch (err) { toast(err.message, true); }
+});
+for (const [id, path, nums] of [["#volForm", "volume", ["lookback", "multiplier", "cooldown_min"]],
+                                ["#fastForm", "fast_move", ["window_min", "pct", "cooldown_min"]],
+                                ["#genForm", "general", ["opacity", "font_size"]],
+                                ["#chartForm", "chart", []]]) {
+  $(id).addEventListener("submit", async e => {
+    e.preventDefault();
+    const body = readForm(e.target, nums);
+    if (path === "general") body.symbols = body.symbols ? body.symbols : null;
+    try { await api("PUT", path, body); delete e.target.dataset.dirty; toast("已儲存"); await refresh(); }
+    catch (err) { toast(err.message, true); }
+  });
+}
+
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  try {
+    if (act === "editPos") {
+      const p = S.positions.find(x => x.id === id); if (!p) return;
+      const f = $("#posForm");
+      fillFormForce(f, { ...p, tp_pct: p.tp_pct ?? "", sl_pct: p.sl_pct ?? "" });
+      f.dataset.dirty = "1";
+      $("#posFormTitle").textContent = "編輯倉位"; $('[data-act="cancelPos"]').hidden = false;
+      f.scrollIntoView({ behavior: "smooth" });
+    } else if (act === "cancelPos") { resetPosForm(); }
+    else if (act === "delPos") {
+      const p = S.positions.find(x => x.id === id);
+      if (p && confirm(`刪除 ${p.symbol} ${p.side === "long" ? "做多" : "做空"} ${qtyFmt(p.qty)} @ ${fmt(p.entry)}？`)) {
+        await api("DELETE", "positions/" + encodeURIComponent(id)); toast("已刪除"); await refresh();
+      }
+    } else if (act === "usePrice") {
+      const f = $("#posForm"); const c = (L.coins || []).find(c => c.symbol === f.elements.symbol.value);
+      if (c) { f.elements.entry.value = c.usdt; f.dataset.dirty = "1"; } else toast("這個幣目前沒有報價", true);
+    } else if (act === "togglePa") {
+      const a = S.price_alerts.find(x => x.id === id); if (!a) return;
+      await api("POST", "price_alerts", { ...a, enabled: !a.enabled }); await refresh();
+    } else if (act === "delPa") {
+      await api("DELETE", "price_alerts/" + encodeURIComponent(id)); toast("已刪除"); await refresh();
+    } else if (act === "testNotify") {
+      await api("POST", "test_notify"); toast("已送出測試通知");
+    } else if (act === "currency") {
+      await api("POST", "currency", { currency: b.dataset.cur }); await refresh();
+    } else if (act === "restart") {
+      if (!confirm("重新啟動 crypto-ticker？")) return;
+      await api("POST", "restart"); toast("重新啟動中…");
+      $("#status").textContent = "重新啟動中…";
+    }
+  } catch (err) { if (err.message !== "unauthorized") toast(err.message, true); }
+});
+function fillFormForce(form, obj) {
+  for (const [k, v] of Object.entries(obj)) {
+    const f = form.elements[k];
+    if (!f) continue;
+    if (f instanceof RadioNodeList) { for (const r of f) r.checked = r.value === v; }
+    else if (f.type === "checkbox") f.checked = !!v; else f.value = v ?? "";
+  }
+}
+
+// ---- 台股 ----------------------------------------------------------------------
+const twFmt = v => (v === null || v === undefined || !isFinite(v)) ? "—"
+  : v.toLocaleString("en-US", { minimumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2, maximumFractionDigits: Math.abs(v) >= 1000 ? 0 : 2 });
+const twInt = v => (v === null || v === undefined || !isFinite(v)) ? "—" : Math.round(v).toLocaleString("en-US");
+const twSigned = v => (v > 0 ? "+" : v < 0 ? "-" : "") + twInt(Math.abs(v));
+const twCls = v => v > 0 ? "twup" : v < 0 ? "twdown" : "muted";
+const twQty = q => q % 1000 === 0 ? `${q / 1000} 張` : `${q.toLocaleString("en-US")} 股`;
+const twSideTag = s => el("span", { class: "tag " + (s === "long" ? "short" : "long") }, s === "long" ? "現股／融資" : "融券");
+function twName(code) { const q = ((L.tw || {}).quotes || []).find(q => q.code === code); return q ? q.name : ""; }
+
+function renderTwLive() {
+  const T = L.tw || { quotes: [], positions: [], unknown: [], symbols: [] };
+  $("#twState").textContent = T.symbols.length ? (T.state === "open" ? "· 盤中" : "· 已收盤") : "";
+  const unk = $("#twUnknown");
+  unk.hidden = !(T.unknown || []).length;
+  unk.textContent = "查無股票代號：" + (T.unknown || []).join(", ") + "（請確認代號，或該股今日無交易資料）";
+  $("#twAvgHead").textContent = `近 ${T.vol_days || "N"} 日均量`;
+  const qb = $("#twQuotes"); qb.replaceChildren();
+  for (const q of T.quotes) {
+    qb.append(el("tr", {},
+      el("td", {}, q.code + " ", el("span", { class: "muted" }, q.name)),
+      el("td", { class: q.stale ? "muted" : "" }, twFmt(q.price)),
+      el("td", { class: twCls(q.change) }, pct(q.change)),
+      el("td", {}, twInt(q.volume)),
+      el("td", {}, twInt(q.vol_avg)),
+      el("td", { class: q.vol_ratio && q.vol_ratio > 1 ? "twup" : "muted" },
+        q.state === "open" && q.vol_ratio ? q.vol_ratio.toFixed(2) + " 倍" : "—")));
+  }
+  if (!T.quotes.length) qb.append(el("tr", {}, el("td", { colSpan: 6, class: "empty" },
+    T.symbols.length ? "等待報價…" : "還沒有追蹤股票，在下方「追蹤股票」加入代號。")));
+
+  const tb = $("#twPosLive"); tb.replaceChildren();
+  let total = 0, margin = 0, n = 0;
+  for (const p of T.positions) {
+    const has = p.price !== null && p.price !== undefined;
+    if (has) { total += p.pnl; margin += p.margin; n++; }
+    tb.append(el("tr", {},
+      el("td", {}, p.symbol + " ", el("span", { class: "muted" }, p.name || ""), p.note ? el("div", { class: "sub" }, p.note) : ""),
+      el("td", {}, twSideTag(p.side), p.leverage !== 1 ? ` ${p.leverage}x` : ""),
+      el("td", {}, twQty(p.qty)),
+      el("td", {}, twFmt(p.entry)),
+      el("td", { class: p.stale ? "muted" : "" }, has ? twFmt(p.price) : "—"),
+      el("td", { class: has ? twCls(p.move_pct) : "muted" }, has ? pct(p.move_pct) : "—"),
+      el("td", { class: has ? twCls(p.pnl) : "muted" }, has ? twSigned(p.pnl) + " 元" : "—"),
+      el("td", { class: "muted" }, has ? twInt(p.costs) : "—"),
+      el("td", { class: has ? twCls(p.roe) : "muted" }, has ? pct(p.roe) : "—"),
+      el("td", { class: "muted" }, (p.tp_pct ? "+" + p.tp_pct + "%" : "—") + " / " + (p.sl_pct ? "-" + p.sl_pct + "%" : "—")),
+      el("td", {}, el("div", { class: "actions", style: "justify-content:flex-end" },
+        el("button", { class: "btn ghost small", "data-act": "twEditPos", "data-id": p.id }, "編輯"),
+        el("button", { class: "btn danger small", "data-act": "twDelPos", "data-id": p.id }, "刪除")))));
+  }
+  if (!T.positions.length) tb.append(el("tr", {}, el("td", { colSpan: 11, class: "empty" }, "沒有台股倉位")));
+  const tot = $("#twTotals"); tot.replaceChildren();
+  if (n) tot.append(
+    el("div", { class: "card" }, el("h3", {}, "台股淨未實現損益"), el("div", { class: "big " + twCls(total) }, twSigned(total) + " 元")),
+    el("div", { class: "card" }, el("h3", {}, "報酬率（對自備資金）"), el("div", { class: "big " + twCls(total) }, pct(margin ? total / margin * 100 : 0)),
+      el("div", { class: "sub" }, "自備資金 " + twInt(margin) + " 元")));
+
+  for (const tr of $$("#twPaList tr[data-sym]")) {
+    const q = T.quotes.find(q => q.code === tr.dataset.sym);
+    const td = $(".dist", tr);
+    if (td) td.textContent = q ? pct((Number(tr.dataset.price) - q.price) / q.price * 100) : "—";
+  }
+}
+
+function renderTwSettings() {
+  const T = S.tw;
+  const codes = [...new Set([...T.symbols, ...S.tw_positions.map(p => p.symbol)])];
+  for (const sel of $$(".twSymSelect")) {
+    const keep = sel.value;
+    sel.replaceChildren(...codes.map(c => el("option", { value: c }, c + (twName(c) ? " " + twName(c) : ""))));
+    if (keep && codes.includes(keep)) sel.value = keep;
+  }
+  const pa = $("#twPaList"); pa.replaceChildren();
+  for (const a of S.tw_price_alerts) {
+    pa.append(el("tr", { "data-sym": a.symbol, "data-price": a.price },
+      el("td", {}, a.symbol + " ", el("span", { class: "muted" }, twName(a.symbol))),
+      el("td", {}, a.op === "above" ? "漲到 ≥" : "跌到 ≤"), el("td", {}, twFmt(a.price)),
+      el("td", { class: "dist" }, "—"),
+      el("td", { class: a.enabled ? "up" : "muted" }, a.enabled ? "等待中" : "已停用"),
+      el("td", {}, el("div", { class: "actions", style: "justify-content:flex-end" },
+        el("button", { class: "btn ghost small", "data-act": "twTogglePa", "data-id": a.id }, a.enabled ? "停用" : "重新啟用"),
+        el("button", { class: "btn danger small", "data-act": "twDelPa", "data-id": a.id }, "刪除")))));
+  }
+  if (!S.tw_price_alerts.length) pa.append(el("tr", {}, el("td", { colSpan: 6, class: "empty" }, "沒有台股到價通知")));
+  fillForm($("#twForm"), { ...T, symbols: T.symbols.join(", ") });
+}
+
+function resetTwPosForm() {
+  const f = $("#twPosForm"); f.reset(); f.elements.id.value = ""; delete f.dataset.dirty;
+  $("#twPosFormTitle").textContent = "新增台股倉位"; $('[data-act="twCancelPos"]').hidden = true;
+  if (S) renderTwSettings();
+}
+$("#twPosForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = readForm(e.target, ["entry", "qty", "leverage", "tp_pct", "sl_pct"]);
+  if (!body.id) delete body.id;
+  try { await api("POST", "tw_positions", body); toast("倉位已儲存"); resetTwPosForm(); await refresh(); }
+  catch (err) { toast(err.message, true); }
+});
+$("#twPaForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = readForm(e.target, ["price"]); body.enabled = true;
+  try { await api("POST", "tw_price_alerts", body); toast("已新增到價通知"); e.target.elements.price.value = ""; delete e.target.dataset.dirty; await refresh(); }
+  catch (err) { toast(err.message, true); }
+});
+$("#twForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const body = readForm(e.target, ["fee_discount", "fee_min", "vol_days", "vol_multiplier", "vol_start_min"]);
+  try { await api("PUT", "tw", body); delete e.target.dataset.dirty; toast("已儲存"); await refresh(); }
+  catch (err) { toast(err.message, true); }
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act]"); if (!b || !b.dataset.act.startsWith("tw")) return;
+  const act = b.dataset.act, id = b.dataset.id;
+  try {
+    if (act === "twEditPos") {
+      const p = S.tw_positions.find(x => x.id === id); if (!p) return;
+      const f = $("#twPosForm");
+      fillFormForce(f, { ...p, tp_pct: p.tp_pct ?? "", sl_pct: p.sl_pct ?? "" });
+      f.dataset.dirty = "1";
+      $("#twPosFormTitle").textContent = "編輯台股倉位"; $('[data-act="twCancelPos"]').hidden = false;
+      f.scrollIntoView({ behavior: "smooth" });
+    } else if (act === "twCancelPos") { resetTwPosForm(); }
+    else if (act === "twDelPos") {
+      const p = S.tw_positions.find(x => x.id === id);
+      if (p && confirm(`刪除 ${p.symbol} ${twQty(p.qty)} @ ${twFmt(p.entry)}？`)) {
+        await api("DELETE", "tw_positions/" + encodeURIComponent(id)); toast("已刪除"); await refresh();
+      }
+    } else if (act === "twUsePrice") {
+      const f = $("#twPosForm"); const q = ((L.tw || {}).quotes || []).find(q => q.code === f.elements.symbol.value);
+      if (q) { f.elements.entry.value = q.price; f.dataset.dirty = "1"; } else toast("這檔目前沒有報價", true);
+    } else if (act === "twTogglePa") {
+      const a = S.tw_price_alerts.find(x => x.id === id); if (!a) return;
+      await api("POST", "tw_price_alerts", { ...a, enabled: !a.enabled }); await refresh();
+    } else if (act === "twDelPa") {
+      await api("DELETE", "tw_price_alerts/" + encodeURIComponent(id)); toast("已刪除"); await refresh();
+    }
+  } catch (err) { if (err.message !== "unauthorized") toast(err.message, true); }
+});
+
+if (!token) showAuthErr("缺少 token：請從小卡片右鍵「開啟控制後台…」開啟這個頁面。");
+poll();
+setInterval(poll, 1000);
+</script>
+</body>
+</html>
