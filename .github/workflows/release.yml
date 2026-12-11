@@ -1,0 +1,67 @@
+name: release
+
+# Tag vX.Y.Z (matching market_ticker.__version__) to build and publish the installers.
+# Pushes to main that touch the app or its packaging (and a manual run) build and test the
+# installers without publishing: the files are kept as that run's artifacts.
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["src/**", "packaging/**", "requirements.txt", "scripts/build_app.py",
+            "scripts/smoke_start.py", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build tools
+        run: python -m pip install -r requirements.txt pyinstaller pillow
+      - name: Inno Setup (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build
+        run: python scripts/build_app.py
+      - name: Packaged app starts, serves its page and quits
+        run: python scripts/smoke_start.py --exe-file build/app-exe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ runner.os }}
+          path: build/out/*
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=""
+          case "$GITHUB_REF_NAME" in v0.*|*-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* $pre \
+            --title "Market Ticker ${GITHUB_REF_NAME#v}" --notes-file packaging/release-notes.md

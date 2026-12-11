@@ -160,9 +160,18 @@ def test_windows_paths_never_need_getuid(monkeypatch):
     monkeypatch.setenv("USERNAME", "u")
     env = {"APPDATA": "/AD", "LOCALAPPDATA": "/LAD", "USERNAME": "u"}
     assert platforms.runtime_dir("windows", env, HOME) == Path("/LAD/market-ticker/run")
-    assert platforms.ipc_name(Path("/x"), "windows") == "market-ticker-u"
+    assert platforms.ipc_name(Path("/x"), "windows").startswith("market-ticker-u-")
     assert platforms.config_dir("windows", env, HOME) == Path("/AD/market-ticker")
     assert platforms.state_dir("windows", env, HOME) == Path("/LAD/market-ticker/state")
+
+
+def test_windows_pipe_has_the_lock_scope():
+    """Another runtime folder (another lock) must mean another pipe, or a test copy could
+    talk to (and --quit) the user's real app."""
+    a, b = Path("/LAD/market-ticker/run"), Path("/tmp/smoke/r/market-ticker")
+    assert platforms.ipc_name(a, "windows") != platforms.ipc_name(b, "windows")
+    assert platforms.ipc_name(a, "windows") == platforms.ipc_name(Path("/lad/MARKET-TICKER/run"), "windows")
+    assert len(platforms.ipc_name(a, "windows")) < 100
 
 
 @pytest.mark.skipif(not hasattr(__import__("socket"), "AF_UNIX"), reason="unix sockets")

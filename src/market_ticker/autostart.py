@@ -4,8 +4,8 @@
 - macOS:   LaunchAgent (~/Library/LaunchAgents/com.market-ticker.app.plist)
 - Windows: HKCU\\...\\CurrentVersion\\Run value starting a small .pyw launcher with pythonw.exe
 
-The entry always points at the interpreter and source tree that are running now, so whatever
-installed the app (install.py, a manual venv) is what starts at login.
+The entry always points at what is running now: the packaged app's executable (PyInstaller
+build), or the interpreter and source tree (install.py, a manual venv).
 
 "Disable" only removes the login entry and never stops a running app (the admin page calls it
 from inside that app); "remove" (uninstall) also stops it.
@@ -89,13 +89,15 @@ class _WinRegistry:
 
 class Autostart:
     def __init__(self, plat: str | None = None, home: Path | None = None, env=None, run=None,
-                 python: str | None = None, src: Path | None = None, registry=None, popen=None):
+                 python: str | None = None, src: Path | None = None, registry=None, popen=None,
+                 frozen: bool | None = None):
         self.plat = plat or platforms.current()
         self.home = home or Path.home()
         self.env = os.environ if env is None else env
         self.run = run or _run
         self.popen = popen or subprocess.Popen
-        self.python = python or sys.executable
+        self.python = python or sys.executable          # the app's own executable when frozen
+        self.frozen = platforms.is_frozen() if frozen is None else frozen
         self.src = Path(src or default_src())
         self.registry = registry or (_WinRegistry() if self.plat == "windows" else None)
 
@@ -121,13 +123,21 @@ class Autostart:
     def unit_text(self) -> str:
         return UNIT_TEMPLATE.format(python=self.python, src=self.src)
 
+    def command(self) -> list[str]:
+        """How login starts the app (on macOS a console-less python is not needed)."""
+        if self.frozen:
+            return [self.python]
+        return [self.python, "-m", "market_ticker"]
+
+    def _source_env(self) -> dict:
+        return {} if self.frozen else {"PYTHONPATH": str(self.src), "PYTHONDONTWRITEBYTECODE": "1"}
+
     def plist_bytes(self) -> bytes:
         logs = platforms.state_dir(self.plat, self.env, self.home)
         return plistlib.dumps({
             "Label": LABEL,
-            "ProgramArguments": [self.python, "-m", "market_ticker"],
-            "EnvironmentVariables": {"PYTHONPATH": str(self.src), "PYTHONDONTWRITEBYTECODE": "1",
-                                     "PYTHONUNBUFFERED": "1"},
+            "ProgramArguments": self.command(),
+            "EnvironmentVariables": {**self._source_env(), "PYTHONUNBUFFERED": "1"},
             "RunAtLoad": True,
             "KeepAlive": {"SuccessfulExit": False},   # restart after a crash, not after "quit"
             "ProcessType": "Interactive",
@@ -136,7 +146,15 @@ class Autostart:
         })
 
     def run_value(self) -> str:
+        if self.frozen:
+            return f'"{self.python}"'      # same value the Windows installer writes
         return f'"{platforms.gui_python(self.python, self.plat)}" "{self.launcher_path}"'
+
+    def unavailable_reason(self) -> str | None:
+        """Why start-at-login cannot be turned on from where the app is running, if so."""
+        if self.plat == "macos" and self.frozen:
+            return platforms.macos_unmovable_reason(self.python)
+        return None
 
     # ---- API -------------------------------------------------------------------------
     def is_enabled(self) -> bool:
@@ -148,6 +166,9 @@ class Autostart:
 
     def enable(self) -> None:
         """Start at the next login (does not start or stop anything now)."""
+        reason = self.unavailable_reason()
+        if reason:
+            raise RuntimeError(reason)
         if self.plat == "linux":
             self._write(self.unit_path, self.unit_text())
             self._check(["systemctl", "--user", "daemon-reload"])
@@ -156,7 +177,8 @@ class Autostart:
             platforms.state_dir(self.plat, self.env, self.home).mkdir(parents=True, exist_ok=True)
             self._write_bytes(self.plist_path, self.plist_bytes())
         else:
-            self._write(self.launcher_path, LAUNCHER_PYW.format(src=str(self.src)))
+            if not self.frozen:
+                self._write(self.launcher_path, LAUNCHER_PYW.format(src=str(self.src)))
             self.registry.set(self.run_value())
 
     def disable(self) -> None:
@@ -181,11 +203,11 @@ class Autostart:
             self.run(["launchctl", "bootout", f"{domain}/{LABEL}"])      # not loaded yet: harmless error
             self._check(["launchctl", "bootstrap", domain, str(self.plist_path)])
         else:
-            env = {**self.env, "PYTHONPATH": str(self.src), "PYTHONDONTWRITEBYTECODE": "1"}
+            env = {**self.env, **self._source_env()}
             flags = 0
             if self.plat == "windows":
                 flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-            self.popen([platforms.gui_python(self.python, self.plat), "-m", "market_ticker"], env=env,
+            self.popen(platforms.app_command(self.python, self.plat, self.frozen), env=env,
                        creationflags=flags, start_new_session=self.plat != "windows", close_fds=True)
 
     def ipc_target(self) -> str:

@@ -67,9 +67,15 @@ def runtime_dir(plat: str | None = None, env=None, home: Path | None = None) -> 
 
 
 def ipc_name(run_dir: Path, plat: str | None = None) -> str:
-    """QLocalServer name: a socket path on Unix, a plain pipe name on Windows."""
+    """QLocalServer name: a socket path on Unix, a plain pipe name on Windows.
+
+    Windows pipes are machine-wide names, not files: the name carries the user and a hash of
+    the runtime folder, so the pipe has the same scope as the instance lock next to it (a copy
+    run with other XDG folders, e.g. a test, never reaches the user's real app)."""
     if (plat or current()) == "windows":
-        return f"{APP}-{_user_tag()}"
+        import hashlib
+        scope = hashlib.sha256(str(run_dir).lower().encode("utf-8")).hexdigest()[:10]
+        return f"{APP}-{_user_tag()}-{scope}"
     return str(run_dir / "ipc.sock")
 
 
@@ -81,3 +87,27 @@ def gui_python(executable: str | None = None, plat: str | None = None) -> str:
         if w.exists():
             return str(w)
     return str(exe)
+
+
+def is_frozen() -> bool:
+    """True inside a packaged app (PyInstaller): sys.executable is the app itself, not Python."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def app_command(executable: str | None = None, plat: str | None = None,
+                frozen: bool | None = None) -> list[str]:
+    """argv that starts the app without a console: the packaged executable itself, or
+    `python -m market_ticker` (pythonw on Windows) when running from source."""
+    exe = executable or sys.executable
+    if is_frozen() if frozen is None else frozen:
+        return [exe]
+    return [gui_python(exe, plat), "-m", "market_ticker"]
+
+
+def macos_unmovable_reason(executable: str | None = None) -> str | None:
+    """A packaged macOS app run straight from the disk image or from Downloads (Gatekeeper
+    "App Translocation") lives at a temporary path: a login item pointing there breaks."""
+    exe = executable or sys.executable
+    if "/AppTranslocation/" in exe or exe.startswith("/Volumes/"):
+        return "請先把 Market Ticker 拖到「應用程式」資料夾，再從那裡打開，才能設定登入時自動啟動"
+    return None

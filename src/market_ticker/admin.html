@@ -767,7 +767,10 @@ function renderAutostart(a) {
   if (!a || !a.available) { row.hidden = true; return; }
   row.hidden = false;
   $("#autostartBox").checked = !!a.enabled;
-  $("#autostartInfo").textContent = `${PLATFORM_NAME[a.platform] || a.platform}：${a.method}`;
+  // e.g. a Mac app opened straight from the disk image: say what to do instead of failing later
+  $("#autostartBox").disabled = !!a.reason && !a.enabled;
+  $("#autostartInfo").textContent = a.reason && !a.enabled ? a.reason
+    : `${PLATFORM_NAME[a.platform] || a.platform}：${a.method}`;
 }
 async function loadAutostart() {
   try { renderAutostart(await api("GET", "autostart")); } catch (e) { /* hidden until it works */ }
@@ -777,7 +780,7 @@ $("#autostartBox").addEventListener("change", async e => {
   e.target.disabled = true;
   try { renderAutostart(await api("PUT", "autostart", { enabled: want })); toast(want ? "已設定開機自動啟動" : "已取消開機自動啟動"); }
   catch (err) { e.target.checked = !want; toast(err.message, true); }
-  finally { e.target.disabled = false; }
+  finally { e.target.disabled = false; loadAutostart(); }
 });
 
 poll();

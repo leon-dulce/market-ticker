@@ -18,7 +18,23 @@
   - 台股：1 日（5 分 K）與 1 週（60 分 K）＝程式盤中自己累積＋Yahoo 非官方資料補之前的交易日（Yahoo 通常沒有當天盤中資料；程式重開後當天資料從重開時開始）；1 月（日 K）與 1 年（週 K）＝證交所／櫃買每日成交資訊，今天那根用即時行情的開高低。
 - **資料來源**（全部免費、不需要 API key）：Binance WebSocket 即時報價；斷線或某個幣停止更新超過 15 秒，改用 CoinGecko（USD 會換算成 USDT）；USDT/TWD 匯率來自 MAX 交易所，取不到時改用 CoinGecko。
 
-## 安裝 / 移除
+## 下載安裝檔（macOS／Windows）
+
+不想裝 Python 的話，到下載頁 <https://leon-dulce.github.io/market-ticker/>（自動挑你的系統）或 [Releases](https://github.com/leon-dulce/market-ticker/releases) 下載：
+
+| 系統 | 檔案 | 第一次打開 |
+|---|---|---|
+| macOS（Apple 晶片 M1 以後，macOS 12+） | `MarketTicker-<版本>-macOS-arm64.dmg`：把 App 拖進「應用程式」 | 被擋下後到「系統設定 → 隱私權與安全性」按「強制打開」；第一次會問要不要登入時自動啟動 |
+| Windows 10／11（64 位元） | `MarketTicker-<版本>-Windows-Setup.exe`：不需要管理員權限 | SmartScreen 按「其他資訊 → 仍要執行」；安裝時可勾選登入自動啟動 |
+
+- 安裝檔沒有付費簽章，所以系統會警告一次。安裝檔由 GitHub Actions（`.github/workflows/release.yml`）從這個 repo 的原始碼自動建置。
+- 移除：Windows 在「設定 → 應用程式」解除安裝（會先關掉執行中的程式並移除登入自動啟動）。macOS 先在控制後台關掉「開機（登入）後自動啟動」，再把 App 丟到垃圾桶。設定與倉位都會留著。
+- 打包版的紀錄檔：macOS `~/Library/Application Support/market-ticker/state/market-ticker.log`，Windows `%LOCALAPPDATA%\market-ticker\state\market-ticker.log`。
+- Intel Mac、Linux 請用下面的原始碼安裝。
+
+發佈新版（維護者）：改 `src/market_ticker/__init__.py` 的 `__version__`，推送標籤 `v<版本>`，GitHub Actions 會建置、實際啟動檢查，再建立 Release（`0.x` 版標成測試版）。下載頁在 `site/`，推到 main 後由 `.github/workflows/pages.yml` 發佈。
+
+## 從原始碼安裝 / 移除
 
 需要 Python 3.11 以上。安裝程式會自動判斷系統（Linux／macOS／Windows），在專案資料夾建立 `.venv`、安裝套件，再開啟圖形化安裝精靈（選擇是否登入後自動啟動、是否安裝 GNOME 頂部列、是否立刻啟動）。
 

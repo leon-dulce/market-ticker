@@ -14,25 +14,54 @@ def _prefer_xwayland() -> None:
         os.environ["QT_QPA_PLATFORM"] = "xcb"
 
 
-def _make_icon():
+def icon_pixmap(size: int = 64):
+    """The app icon (also rendered at 1024 px for the packaged app's icon file)."""
     from PySide6.QtCore import Qt
-    from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPixmap
+    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 
-    pm = QPixmap(64, 64)
+    pm = QPixmap(size, size)
     pm.fill(Qt.GlobalColor.transparent)
     p = QPainter(pm)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
     p.setBrush(QColor("#f7931a"))
     p.setPen(Qt.PenStyle.NoPen)
-    p.drawEllipse(2, 2, 60, 60)
+    m = size / 32
+    p.drawEllipse(round(m), round(m), round(size - 2 * m), round(size - 2 * m))
     p.setPen(QColor("white"))
     f = QFont()
     f.setBold(True)
-    f.setPixelSize(40)
+    f.setPixelSize(round(size * 0.625))
     p.setFont(f)
     p.drawText(pm.rect(), Qt.AlignmentFlag.AlignCenter, "₿")
     p.end()
-    return QIcon(pm)
+    return pm
+
+
+def _make_icon():
+    from PySide6.QtGui import QIcon
+
+    return QIcon(icon_pixmap(64))
+
+
+def _log_to_file_when_packaged() -> None:
+    """A packaged app started from Finder, the Start menu or login has no console: keep its
+    messages in <state>/market-ticker.log (kept under ~1 MB) so problems can be looked at."""
+    from . import platforms
+
+    if not platforms.is_frozen() or os.environ.get("MARKET_TICKER_CONSOLE"):
+        return
+    if sys.stdout is not None and sys.stdout.isatty():
+        return
+    try:
+        d = platforms.state_dir()
+        d.mkdir(parents=True, exist_ok=True)
+        path = d / "market-ticker.log"
+        if path.exists() and path.stat().st_size > 1_000_000:
+            path.replace(path.with_suffix(".log.1"))
+        f = open(path, "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    sys.stdout = sys.stderr = f
 
 
 def connect_pipeline(feed, store, engine) -> None:
@@ -64,19 +93,92 @@ def connect_chart_pipeline(store, tw_feed, hub) -> None:
 def restart_windows(popen=None) -> None:
     """os.execv on Windows starts a child and exits (and mangles paths with spaces): start a
     detached copy instead (our lock is already released). The login launcher (.pyw) only put
-    src on *its own* sys.path, so pass it to the new process explicitly."""
+    src on *its own* sys.path, so pass it to the new process explicitly (from source only:
+    a packaged app is just its own .exe)."""
     import subprocess
 
     from . import platforms
     from .autostart import default_src
 
     flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    env = {**os.environ, "PYTHONPATH": str(default_src()), "PYTHONDONTWRITEBYTECODE": "1"}
-    (popen or subprocess.Popen)([platforms.gui_python(), "-m", "market_ticker", *sys.argv[1:]], creationflags=flags,
+    env = dict(os.environ)
+    if not platforms.is_frozen():
+        env.update(PYTHONPATH=str(default_src()), PYTHONDONTWRITEBYTECODE="1")
+    (popen or subprocess.Popen)([*platforms.app_command(), *sys.argv[1:]], creationflags=flags,
                                 close_fds=True, env=env)
 
 
+def restart_in_place() -> None:
+    """Linux / macOS: replace this process (same PID, so systemd / launchd see no exit)."""
+    from . import platforms
+
+    argv = [*platforms.app_command(frozen=platforms.is_frozen()), *sys.argv[1:]]
+    if not platforms.is_frozen():
+        argv[0] = sys.executable          # keep the console python here (not pythonw)
+    os.execv(sys.executable, argv)
+
+
+def ask_login_item_once(parent=None, autostart=None, box_factory=None) -> None:
+    """Packaged Mac app (no installer ran): offer start-at-login once. Not asked again after an
+    answer; asked again if the app was opened from the disk image, where it cannot be set up."""
+    from . import platforms
+    from .autostart import Autostart
+
+    a = autostart or Autostart()
+    marker = platforms.state_dir() / "login-item-asked"
+    if marker.exists() or a.is_enabled():
+        return
+    from PySide6.QtWidgets import QMessageBox
+
+    box = (box_factory or QMessageBox)(parent)
+    box.setWindowTitle("Market Ticker")
+    reason = a.unavailable_reason()
+    if reason:
+        box.setText(reason)
+        box.setStandardButtons(QMessageBox.StandardButton.Ok)
+        box.open()
+        return
+
+    def answered(button):
+        try:
+            if button == QMessageBox.StandardButton.Yes:
+                a.enable()
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.write_text("1", encoding="utf-8")
+        except (OSError, RuntimeError) as exc:
+            print(f"[main] start at login not set: {exc}")
+
+    box.setText("要在登入 Mac 時自動啟動 Market Ticker 嗎？\n之後可以在控制後台的「程式」區隨時更改。")
+    box.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+    box.finished.connect(lambda _r: answered(box.standardButton(box.clickedButton())))
+    box.open()
+    if parent is not None:
+        parent._login_box = box   # keep it alive while it is open (open() does not block)
+
+
+def _command_line() -> int | None:
+    """Options for installers and scripts; None means: start normally."""
+    args = sys.argv[1:]
+    if "--version" in args:
+        from . import __version__
+        print(__version__)
+        return 0
+    if "--quit" in args:   # used by the Windows uninstaller / upgrade: stop a running copy
+        from .autostart import Autostart
+        try:
+            print(Autostart().quit_running() or "market-ticker is not running")
+        except RuntimeError as exc:
+            print(exc)
+            return 1
+        return 0
+    return None
+
+
 def main() -> int:
+    _log_to_file_when_packaged()
+    code = _command_line()
+    if code is not None:
+        return code
     _prefer_xwayland()
 
     from PySide6.QtCore import QLockFile, QTimer, QUrl
@@ -416,6 +518,8 @@ def main() -> int:
         widget.show()
     if state.chart_window_open:
         open_chart_window()  # it was open when the app last exited
+    if platforms.current() == "macos" and platforms.is_frozen() and app.platformName() != "offscreen":
+        QTimer.singleShot(1500, lambda: ask_login_item_once(widget))
     feed.start()
     tw_feed.start()
     chart_feed.start()
@@ -428,5 +532,5 @@ def main() -> int:
             restart_windows()
             return 0
         # Same PID, so a systemd service stays "active"; env (PYTHONPATH, QT_QPA_PLATFORM) is kept.
-        os.execv(sys.executable, [sys.executable, "-m", "market_ticker", *sys.argv[1:]])
+        restart_in_place()
     return code

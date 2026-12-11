@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Market Ticker 下載</title>
+<meta name="description" content="桌面行情小工具：加密貨幣與台股的浮動報價卡片、K 線、倉位損益與通知。">
+<style>
+  :root {
+    --bg: #f6f5f2; --card: #ffffff; --text: #1d1d1f; --muted: #6b6b70; --line: #e3e1dc;
+    --accent: #e8850c; --accent-text: #ffffff; --soft: #fdf1e2; --code: #f0eee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #141416; --card: #1e1e21; --text: #ececee; --muted: #9a9aa2; --line: #2e2e33;
+      --accent: #f39a2c; --accent-text: #1a1206; --soft: #2a2116; --code: #26262a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.65 -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Noto Sans TC",
+          "Microsoft JhengHei", sans-serif;
+  }
+  main { max-width: 760px; margin: 0 auto; padding: 56px 16px 72px; }
+  header { display: flex; gap: 16px; align-items: center; margin-bottom: 12px; }
+  .logo {
+    width: 56px; height: 56px; border-radius: 50%; background: #f7931a; color: #fff; flex: none;
+    display: grid; place-items: center; font: 700 34px/1 system-ui, sans-serif;
+  }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0; letter-spacing: .01em; }
+  .tagline { color: var(--muted); margin: 4px 0 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 24px; margin-top: 28px;
+  }
+  .primary h2 { margin: 0 0 4px; font-size: 20px; }
+  .primary p { margin: 0 0 18px; color: var(--muted); }
+  .btn {
+    display: inline-flex; align-items: center; gap: 10px; text-decoration: none;
+    background: var(--accent); color: var(--accent-text); font-weight: 650;
+    padding: 12px 22px; border-radius: 10px; font-size: 17px;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn[aria-disabled="true"] { opacity: .55; pointer-events: none; }
+  .meta { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .badge {
+    display: inline-block; font-size: 12px; font-weight: 650; padding: 1px 8px; border-radius: 999px;
+    background: var(--soft); color: var(--accent); margin-left: 6px; vertical-align: 2px;
+  }
+  h3 { font-size: 16px; margin: 0 0 8px; }
+  .others { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .other { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+  .other a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .other a:hover { text-decoration: underline; }
+  .other small { display: block; color: var(--muted); margin-top: 2px; }
+  ol { margin: 0; padding-left: 22px; }
+  li + li { margin-top: 4px; }
+  code {
+    background: var(--code); padding: 1px 6px; border-radius: 6px;
+    font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .note { background: var(--soft); border-color: transparent; }
+  .hidden { display: none; }
+  footer { margin-top: 36px; font-size: 14px; color: var(--muted); }
+  footer a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">₿</div>
+    <div>
+      <h1>Market Ticker</h1>
+      <p class="tagline">桌面行情小工具：加密貨幣與台股的浮動報價卡片、K 線、倉位損益與通知。</p>
+    </div>
+  </header>
+
+  <section class="card primary" aria-live="polite">
+    <h2 id="osTitle">下載</h2>
+    <p id="osHint">正在讀取最新版本…</p>
+    <a class="btn" id="mainBtn" href="https://github.com/leon-dulce/market-ticker/releases" aria-disabled="true">下載</a>
+    <div class="meta" id="meta"></div>
+  </section>
+
+  <section class="card note hidden" id="howMac">
+    <h3>macOS 第一次打開</h3>
+    <ol>
+      <li>打開下載的 <code>.dmg</code>，把 Market Ticker 拖進「應用程式」資料夾。</li>
+      <li>從「應用程式」打開它。系統會說無法確認開發者（這個版本沒有付費簽章），先按「完成」。</li>
+      <li>到「系統設定 → 隱私權與安全性」，往下找到 Market Ticker，按「強制打開」。</li>
+      <li>價格會出現在桌面小卡片和選單列圖示；第一次會問要不要登入時自動啟動。</li>
+    </ol>
+  </section>
+
+  <section class="card note hidden" id="howWin">
+    <h3>Windows 第一次安裝</h3>
+    <ol>
+      <li>執行下載的 <code>Setup.exe</code>。出現藍色 SmartScreen 視窗時，按「其他資訊 → 仍要執行」（這個版本沒有付費簽章）。</li>
+      <li>不需要系統管理員權限；可以勾選「登入 Windows 時自動啟動」。</li>
+      <li>價格會出現在桌面小卡片和右下角系統匣圖示。</li>
+    </ol>
+  </section>
+
+  <section class="card note hidden" id="howLinux">
+    <h3>Ubuntu／Linux 安裝</h3>
+    <ol>
+      <li>下載原始碼並解壓縮（或 <code>git clone https://github.com/leon-dulce/market-ticker</code>）。</li>
+      <li>在資料夾裡執行 <code>python3 install.py</code>，照安裝精靈操作。</li>
+      <li>GNOME 桌面會在頂部列顯示價格（第一次要登出再登入）。</li>
+    </ol>
+  </section>
+
+  <section class="card">
+    <h3>其他系統</h3>
+    <div class="others">
+      <div class="other"><a id="macLink" href="https://github.com/leon-dulce/market-ticker/releases">macOS</a>
+        <small>Apple 晶片（M1 以後）的 Mac，macOS 12 以上</small></div>
+      <div class="other"><a id="winLink" href="https://github.com/leon-dulce/market-ticker/releases">Windows</a>
+        <small>Windows 10／11，64 位元</small></div>
+      <div class="other"><a id="srcLink" href="https://github.com/leon-dulce/market-ticker#從原始碼安裝--移除">Ubuntu／Linux</a>
+        <small>原始碼＋<code>install.py</code>；Intel Mac 也用這個方式</small></div>
+    </div>
+  </section>
+
+  <footer>
+    開放原始碼（MIT）：<a href="https://github.com/leon-dulce/market-ticker">github.com/leon-dulce/market-ticker</a>
+    · <a href="https://github.com/leon-dulce/market-ticker/releases">所有版本</a>
+    · 設定與倉位存在你自己的電腦，解除安裝或更新都不會刪掉。
+  </footer>
+</main>
+
+<script>
+(() => {
+  const REPO = "leon-dulce/market-ticker";
+  const RELEASES = `https://github.com/${REPO}/releases`;
+  const SOURCE = `https://github.com/${REPO}#從原始碼安裝--移除`;
+  const $ = id => document.getElementById(id);
+
+  function detectOS() {
+    const p = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    const ua = navigator.userAgent || "";
+    if (/iPhone|iPad|iPod|Android/i.test(ua)) return "mobile";
+    if (/mac/i.test(p) || /Mac OS X/.test(ua)) return "macos";
+    if (/win/i.test(p) || /Windows/.test(ua)) return "windows";
+    if (/linux|x11/i.test(p) || /Linux/.test(ua)) return "linux";
+    return "unknown";
+  }
+
+  const NAMES = { macos: "macOS", windows: "Windows", linux: "Ubuntu／Linux" };
+  const os = detectOS();
+
+  function pick(assets, re) { return assets.find(a => re.test(a.name)); }
+  function mb(n) { return (n / 1048576).toFixed(0) + " MB"; }
+
+  function show(release) {
+    const assets = release ? release.assets || [] : [];
+    const mac = pick(assets, /macOS.*\.dmg$/i), win = pick(assets, /Windows.*Setup\.exe$/i);
+    if (mac) $("macLink").href = mac.browser_download_url;
+    if (win) $("winLink").href = win.browser_download_url;
+    const ver = release ? release.tag_name.replace(/^v/, "") : "";
+    const pre = release && release.prerelease ? '<span class="badge">測試版</span>' : "";
+    const btn = $("mainBtn");
+    btn.removeAttribute("aria-disabled");
+
+    if (os === "macos" || os === "windows") {
+      const a = os === "macos" ? mac : win;
+      $("osTitle").innerHTML = `下載 ${NAMES[os]} 版 ${pre}`;
+      $(os === "macos" ? "howMac" : "howWin").classList.remove("hidden");
+      if (a) {
+        btn.href = a.browser_download_url;
+        btn.textContent = `下載 ${ver}（${NAMES[os]}）`;
+        $("osHint").textContent = os === "macos"
+          ? "需要 Apple 晶片（M1 以後）的 Mac。Intel Mac 請用下方的原始碼安裝。"
+          : "Windows 10／11，64 位元。";
+        $("meta").textContent = `${a.name} · ${mb(a.size)}`;
+      } else {
+        btn.href = RELEASES;
+        btn.textContent = "前往所有版本";
+        $("osHint").textContent = `沒找到 ${NAMES[os]} 的安裝檔（可能是讀取失敗），請到所有版本頁面下載。`;
+      }
+    } else if (os === "linux") {
+      $("osTitle").textContent = "Ubuntu／Linux 安裝";
+      $("osHint").textContent = "Linux 用原始碼搭配安裝精靈安裝，會自動設定開機啟動和 GNOME 頂部列。";
+      $("howLinux").classList.remove("hidden");
+      btn.href = SOURCE;
+      btn.textContent = "查看安裝方式";
+    } else {
+      $("osTitle").textContent = "下載";
+      $("osHint").textContent = os === "mobile"
+        ? "Market Ticker 是電腦用的桌面程式，請在 Mac、Windows 或 Linux 電腦上開啟這個頁面。"
+        : "請在下方選擇你的系統。";
+      btn.href = RELEASES;
+      btn.textContent = "所有版本";
+    }
+  }
+
+  // Newest published release, test versions included (GitHub's "latest" link skips those).
+  fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: "application/vnd.github+json" } })
+    .then(r => r.ok ? r.json() : Promise.reject(new Error(r.status)))
+    .then(list => show(list.find(r => !r.draft) || null))
+    .catch(() => show(null));
+})();
+</script>
+</body>
+</html>

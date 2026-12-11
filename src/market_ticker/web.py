@@ -72,7 +72,11 @@ class WebBridge(QObject):
                 enabled = a.is_enabled()
             except Exception as exc:  # e.g. systemctl missing
                 return {"available": False, "error": str(exc)}
-        return {"available": True, "enabled": enabled, "platform": a.plat, "method": a.describe()}
+        state = {"available": True, "enabled": enabled, "platform": a.plat, "method": a.describe()}
+        reason = a.unavailable_reason() if hasattr(a, "unavailable_reason") else None
+        if reason:
+            state["reason"] = reason
+        return state
 
     def set_autostart(self, enabled: bool) -> dict:
         with self._autostart_lock:
