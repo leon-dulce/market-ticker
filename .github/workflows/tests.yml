@@ -29,8 +29,10 @@ jobs:
       - name: Unit tests
         run: python -m pytest -q -p no:cacheprovider
       - name: App starts with this OS's folders
+        if: success() || failure()     # still useful when a unit test failed
         run: python scripts/smoke_start.py
       - name: Installer help (no system changes)
+        if: success() || failure()
         run: python -m market_ticker.installer --help
         env:
           PYTHONPATH: src

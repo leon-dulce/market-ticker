@@ -169,7 +169,7 @@ def test_windows_paths_never_need_getuid(monkeypatch):
 def test_quit_running_asks_app_and_waits(tmp_path):
     import socket
     import threading
-    a = make("linux", tmp_path)
+    a = make(platforms.current(), tmp_path)   # real IPC only happens for the OS we run on
     path = a.ipc_target()
     Path(path).parent.mkdir(parents=True)
     srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)

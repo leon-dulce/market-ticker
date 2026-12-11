@@ -2,11 +2,27 @@
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
 
 SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+# Generous: a cold Qt start on a CI runner (macOS font scan) can take well over 20 s.
+START_LIMIT = 60
+
+
+def _dump_stacks(p):
+    """App did not come up: make faulthandler print every thread's stack into its output."""
+    import signal
+    if hasattr(signal, "SIGABRT") and p.poll() is None and not sys.platform.startswith("win"):
+        p.send_signal(signal.SIGABRT)
+        try:
+            p.wait(5)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def run_main(tmp_path, timeout=20):
@@ -77,7 +93,7 @@ def test_successful_migration_runs_before_settings_are_read(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", "QT_QPA_PLATFORM": "offscreen",
            "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "XDG_STATE_HOME": str(tmp_path / "state"),
            "XDG_RUNTIME_DIR": str(tmp_path / "run"), "TMPDIR": str(tmp_path / "tmp"), "PATH": "/usr/bin:/bin"}
-    p = subprocess.Popen([sys.executable, "-u", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, "-u", "-X", "faulthandler", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True)
     import threading
     out: list[str] = []
@@ -92,7 +108,9 @@ def test_successful_migration_runs_before_settings_are_read(tmp_path):
     t = threading.Thread(target=reader, daemon=True)
     t.start()
     try:
-        started = ready.wait(20)
+        started = ready.wait(START_LIMIT)
+        if not started:
+            _dump_stacks(p)
         p.send_signal(signal.SIGTERM)
         p.wait(timeout=20)
     finally:
@@ -121,7 +139,7 @@ def test_uninstall_quit_stops_a_running_app(tmp_path):
     env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", "QT_QPA_PLATFORM": "offscreen",
            "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "XDG_STATE_HOME": str(tmp_path / "state"),
            "XDG_RUNTIME_DIR": str(tmp_path / "run"), "TMPDIR": str(tmp_path / "tmp"), "PATH": "/usr/bin:/bin"}
-    p = subprocess.Popen([sys.executable, "-u", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
+    p = subprocess.Popen([sys.executable, "-u", "-X", "faulthandler", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True)
     up = threading.Event()
     out = []
@@ -134,7 +152,10 @@ def test_uninstall_quit_stops_a_running_app(tmp_path):
 
     threading.Thread(target=reader, daemon=True).start()
     try:
-        assert up.wait(20), "".join(out)
+        if not up.wait(START_LIMIT):
+            _dump_stacks(p)
+            time.sleep(1)
+            raise AssertionError("app never reported its control panel:\n" + "".join(out))
         a = Autostart(home=tmp_path / "home", env={"XDG_RUNTIME_DIR": str(tmp_path / "run")})
         assert a.quit_running(timeout=15) == "已關閉執行中的 market-ticker"
         assert p.wait(10) == 0
