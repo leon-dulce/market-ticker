@@ -22,7 +22,8 @@ ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "build"
 NAME = "Market Ticker"
 BUNDLE_ID = "com.market-ticker.app"
-ZH_TW_ISL = ("https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/"
+ZH_TW_ISL = ("https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/ChineseTraditional.isl",
+             "https://raw.githubusercontent.com/jrsoftware/issrc/main/Files/Languages/Unofficial/"
              "ChineseTraditional.isl")
 
 sys.path.insert(0, str(ROOT / "src"))
@@ -100,26 +101,42 @@ def make_dmg(app: Path, ver: str) -> Path:
 
 
 def find_iscc() -> str:
-    for c in (shutil.which("iscc"), r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
-              r"C:\Program Files\Inno Setup 6\ISCC.exe"):
+    # The real install first (its Languages folder sits next to it; choco's iscc is a shim).
+    found = sorted(Path("C:/").glob("Program Files*/Inno Setup */ISCC.exe"), reverse=True)
+    for c in (*map(str, found), shutil.which("iscc")):
         if c and Path(c).exists():
             return c
-    sys.exit("Inno Setup 6 (iscc) not found")
+    sys.exit("Inno Setup (iscc) not found")
+
+
+def zh_tw_messages(inno_dir: Path) -> Path | None:
+    """Traditional Chinese wizard text: the one shipped with Inno Setup (newer releases), else
+    the translation from the Inno Setup source repository."""
+    if (inno_dir / "Languages" / "ChineseTraditional.isl").exists():
+        return inno_dir / "Languages" / "ChineseTraditional.isl"
+    out = BUILD / "ChineseTraditional.isl"
+    for url in ZH_TW_ISL:
+        try:
+            urllib.request.urlretrieve(url, out)
+            return out
+        except OSError as exc:
+            print(f"{url}: {exc}")
+    return None
 
 
 def make_windows_setup(ver: str, icon: Path) -> Path:
     iss = ROOT / "packaging" / "windows" / "market-ticker.iss"
-    lang = BUILD / "ChineseTraditional.isl"
+    iscc = find_iscc()
     defines = [f"/DAppVersion={ver}", f"/DSourceDir={BUILD / 'dist' / NAME}",
                f"/DOutputDir={BUILD / 'out'}", f"/DIconFile={BUILD / 'icon.ico'}"]
-    try:   # the Traditional Chinese wizard text is an unofficial Inno Setup translation
-        urllib.request.urlretrieve(ZH_TW_ISL, lang)
+    lang = zh_tw_messages(Path(iscc).parent)
+    if lang:
         defines.append(f"/DZhTwIsl={lang}")
-    except OSError as exc:
-        print(f"Traditional Chinese installer text unavailable ({exc}); using English")
+    else:
+        print("Traditional Chinese installer text unavailable; using English")
     from PIL import Image
     Image.open(icon).save(BUILD / "icon.ico", sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-    run([find_iscc(), *defines, str(iss)])
+    run([iscc, *defines, str(iss)])
     return BUILD / "out" / f"MarketTicker-{ver}-Windows-Setup.exe"
 
 

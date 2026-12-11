@@ -8,7 +8,7 @@ on:
     tags: ["v*"]
     branches: [main]
     paths: ["src/**", "packaging/**", "requirements.txt", "scripts/build_app.py",
-            "scripts/smoke_start.py", ".github/workflows/release.yml"]
+            "scripts/smoke_start.py", "scripts/check_installer.py", ".github/workflows/release.yml"]
   workflow_dispatch:
 
 permissions:
@@ -34,13 +34,15 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+          if (-not (Get-ChildItem "C:\Program Files*\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue)) {
             choco install innosetup -y --no-progress
           }
       - name: Build
         run: python scripts/build_app.py
       - name: Packaged app starts, serves its page and quits
         run: python scripts/smoke_start.py --exe-file build/app-exe.txt
+      - name: Installer installs, upgrades a running copy, uninstalls (dmg opens on macOS)
+        run: python scripts/check_installer.py
       - uses: actions/upload-artifact@v4
         with:
           name: installer-${{ runner.os }}
