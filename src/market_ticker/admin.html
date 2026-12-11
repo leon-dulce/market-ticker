@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Crypto Ticker 控制後台</title>
+<title>Market Ticker 控制後台</title>
 <style>
 :root {
   --bg: #121418; --panel: #1b1e24; --panel2: #23272f; --line: #2e333c;
@@ -79,7 +79,7 @@ button.small { padding: 3px 10px; font-size: 12px; }
 </head>
 <body>
 <header>
-  <h1><span class="logo">₿</span>Crypto Ticker 控制後台</h1>
+  <h1><span class="logo">₿</span>Market Ticker 控制後台</h1>
   <span id="status">連線中…</span>
   <nav id="tabs">
     <button data-tab="overview" class="on">總覽</button>
@@ -227,7 +227,7 @@ button.small { padding: 3px 10px; font-size: 12px; }
     <p class="hint">立即套用。C 樣式：單擊卡片上的某一列展開／收起（雙擊仍是切換幣別，拖曳仍是移動卡片）。K 線視窗（F）：卡片右鍵「K 線圖」→「開啟 K 線視窗」，每個標的一格，可拖曳、縮放、右鍵設定置頂；週期和卡片分開設定，開著關掉程式的話下次會自動再開。卡片右鍵「K 線圖」也能切換樣式與週期。
       加密幣：1 日＝30 分 K、1 週＝4 小時 K、1 月＝日 K、1 年＝週 K。台股：1 日＝5 分 K、1 週＝60 分 K（今天的盤中資料由程式自己每 5 秒累積，重開後從重開時開始；之前的交易日用 Yahoo 補），1 月＝日 K、1 年＝週 K（證交所／櫃買）。</p>
     <h2>程式</h2>
-    <div class="actions"><button class="btn ghost" data-act="restart">重新啟動 crypto-ticker</button></div>
+    <div class="actions"><button class="btn ghost" data-act="restart">重新啟動 market-ticker</button></div>
   </section>
 
   <!-- 台股 -->
@@ -526,7 +526,7 @@ async function poll() {
     renderLive();
     renderTwLive();
   } catch (e) {
-    if (e.message !== "unauthorized") $("#status").textContent = "無法連線到 crypto-ticker（程式沒在執行？）";
+    if (e.message !== "unauthorized") $("#status").textContent = "無法連線到 market-ticker（程式沒在執行？）";
   }
 }
 async function refresh() { lastSettingsJson = ""; await poll(); }
@@ -599,7 +599,7 @@ document.addEventListener("click", async e => {
     } else if (act === "currency") {
       await api("POST", "currency", { currency: b.dataset.cur }); await refresh();
     } else if (act === "restart") {
-      if (!confirm("重新啟動 crypto-ticker？")) return;
+      if (!confirm("重新啟動 market-ticker？")) return;
       await api("POST", "restart"); toast("重新啟動中…");
       $("#status").textContent = "重新啟動中…";
     }

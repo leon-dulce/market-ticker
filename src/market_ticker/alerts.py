@@ -84,7 +84,7 @@ class AlertEngine(QObject):
         self.fired.emit(kind, title, body)
 
     def test(self) -> None:
-        self._emit("test", "Crypto Ticker 測試通知", "通知設定正常。")
+        self._emit("test", "Market Ticker 測試通知", "通知設定正常。")
 
     # ---- price ticks -----------------------------------------------------------
     def on_quote(self, symbol: str, price: float, _change: float, source: str) -> None:
@@ -298,7 +298,7 @@ class Notifier(QObject):
         print(f"[alert] {kind}: {title} — {body}")
         if self.binary:
             urgency = "critical" if kind in self.URGENT else "normal"
-            ok = QProcess.startDetached(self.binary, ["-a", "Crypto Ticker", "-u", urgency, "-i", "dialog-information",
+            ok = QProcess.startDetached(self.binary, ["-a", "Market Ticker", "-u", urgency, "-i", "dialog-information",
                                                       title, body])
             ok = ok[0] if isinstance(ok, tuple) else ok
             if ok:

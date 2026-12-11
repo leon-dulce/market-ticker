@@ -1,11 +1,11 @@
 [Unit]
-Description=Crypto Ticker desktop widget
+Description=Market Ticker desktop widget
 PartOf=graphical-session.target
 After=graphical-session.target
 
 [Service]
 Type=simple
-ExecStart=@PREFIX@/.venv/bin/python -m crypto_ticker
+ExecStart=@PREFIX@/.venv/bin/python -m market_ticker
 Environment=PYTHONPATH=@PREFIX@/src
 Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1

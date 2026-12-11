@@ -1,0 +1,7 @@
+{
+  "uuid": "market-ticker@local",
+  "name": "Market Ticker",
+  "description": "在頂部列顯示 market-ticker 的即時行情（加密貨幣、台股；資料來自本機 market-ticker 程式）。",
+  "shell-version": ["50"],
+  "version": 1
+}

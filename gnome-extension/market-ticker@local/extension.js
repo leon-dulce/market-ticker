@@ -1,5 +1,5 @@
-// Crypto Ticker top-bar indicator. Reads the snapshot that the crypto-ticker
-// Python app writes to $XDG_RUNTIME_DIR/crypto-ticker/prices.json.
+// Market Ticker top-bar indicator. Reads the snapshot that the market-ticker
+// Python app writes to $XDG_RUNTIME_DIR/market-ticker/prices.json.
 import Clutter from 'gi://Clutter';
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
@@ -41,12 +41,12 @@ function esc(s) {
 const Indicator = GObject.registerClass(
 class Indicator extends PanelMenu.Button {
     _init(snapshotPath) {
-        super._init(0.0, 'Crypto Ticker');
+        super._init(0.0, 'Market Ticker');
         this._file = Gio.File.new_for_path(snapshotPath);
         this._label = new St.Label({
             text: '₿ —',
             y_align: Clutter.ActorAlign.CENTER,
-            style_class: 'crypto-ticker-label',
+            style_class: 'market-ticker-label',
         });
         this.add_child(this._label);
 
@@ -61,11 +61,11 @@ class Indicator extends PanelMenu.Button {
         this.menu.addMenuItem(this._statusItem);
         const show = new PopupMenu.PopupMenuItem('顯示浮動小卡片');
         show.connect('activate', () => {
-            const bin = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'crypto-ticker']);
+            const bin = GLib.build_filenamev([GLib.get_home_dir(), '.local', 'bin', 'market-ticker']);
             try {
                 Gio.Subprocess.new([bin], Gio.SubprocessFlags.NONE);
             } catch (e) {
-                logError(e, 'crypto-ticker: cannot launch app');
+                logError(e, 'market-ticker: cannot launch app');
             }
         });
         this.menu.addMenuItem(show);
@@ -88,7 +88,7 @@ class Indicator extends PanelMenu.Button {
         const now = Date.now() / 1000;
         if (!snap || !Array.isArray(snap.coins) || now - (snap.updated || 0) > STALE_SEC) {
             this._label.clutter_text.set_markup(`<span foreground="${MUTED}">₿ —</span>`);
-            this._statusItem.label.text = 'crypto-ticker 未執行或沒有資料';
+            this._statusItem.label.text = 'market-ticker 未執行或沒有資料';
             this._coinSection.removeAll();
             this._posSection.removeAll();
             this._twSection.removeAll();
@@ -218,9 +218,9 @@ class Indicator extends PanelMenu.Button {
     }
 });
 
-export default class CryptoTickerExtension extends Extension {
+export default class MarketTickerExtension extends Extension {
     enable() {
-        const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'crypto-ticker', 'prices.json']);
+        const path = GLib.build_filenamev([GLib.get_user_runtime_dir(), 'market-ticker', 'prices.json']);
         this._indicator = new Indicator(path);
         Main.panel.addToStatusArea(this.uuid, this._indicator, 0, 'right');
         this._indicator.refresh();

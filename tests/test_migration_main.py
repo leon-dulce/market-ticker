@@ -1,0 +1,107 @@
+"""Startup with old crypto-ticker data: run the real main() in a subprocess (it owns a QApplication)."""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+SRC = Path(__file__).resolve().parents[1] / "src"
+
+
+def run_main(tmp_path, timeout=20):
+    env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", "QT_QPA_PLATFORM": "offscreen",
+           "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "XDG_STATE_HOME": str(tmp_path / "state"),
+           "XDG_RUNTIME_DIR": str(tmp_path / "run"), "TMPDIR": str(tmp_path / "tmp")}
+    (tmp_path / "run").mkdir(mode=0o700, exist_ok=True)
+    (tmp_path / "tmp").mkdir(exist_ok=True)
+    return subprocess.run([sys.executable, "-m", "market_ticker"], env=env, capture_output=True, text=True,
+                          timeout=timeout)
+
+
+def legacy(tmp_path):
+    old_cfg = tmp_path / "cfg" / "crypto-ticker"
+    old_cfg.mkdir(parents=True)
+    (old_cfg / "settings.json").write_text('{"positions": []}')
+    return old_cfg
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read chmod-000 files")
+def test_failed_migration_does_not_start_or_create_new_dirs(tmp_path):
+    old_cfg = legacy(tmp_path)
+    secret = old_cfg / "unreadable"
+    secret.write_text("x")
+    secret.chmod(0)
+    try:
+        r = run_main(tmp_path)
+    finally:
+        secret.chmod(0o600)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "cannot copy the old crypto-ticker settings" in r.stdout
+    assert not (tmp_path / "cfg" / "market-ticker").exists()
+    assert not (tmp_path / "state" / "market-ticker").exists()   # no fresh token that would block a retry
+
+
+def test_running_old_app_blocks_new_one(tmp_path):
+    from PySide6.QtCore import QLockFile
+    legacy(tmp_path)
+    lock_dir = tmp_path / "run" / "crypto-ticker"
+    lock_dir.mkdir(parents=True)
+    (tmp_path / "run").chmod(0o700)
+    old = QLockFile(str(lock_dir / "instance.lock"))
+    assert old.tryLock(0)
+    try:
+        r = run_main(tmp_path)
+    finally:
+        old.unlock()
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "old crypto-ticker is still running" in r.stdout
+    assert not (tmp_path / "cfg" / "market-ticker").exists()
+
+
+def test_successful_migration_runs_before_settings_are_read(tmp_path):
+    import json
+    import signal
+    old_cfg = tmp_path / "cfg" / "crypto-ticker"
+    old_cfg.mkdir(parents=True)
+    (old_cfg / "config.toml").write_text("web_port = 28931\n")
+    (old_cfg / "settings.json").write_text(json.dumps({"positions": [
+        {"id": "p1", "symbol": "BTC", "side": "long", "entry": 1.0, "qty": 1.0, "leverage": 1}]}))
+    old_state = tmp_path / "state" / "crypto-ticker"
+    old_state.mkdir(parents=True)
+    (old_state / "web_token").write_text("legacy-token-0123456789abcdef")
+    (tmp_path / "run").mkdir(mode=0o700)
+    (tmp_path / "tmp").mkdir()
+    env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", "QT_QPA_PLATFORM": "offscreen",
+           "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "XDG_STATE_HOME": str(tmp_path / "state"),
+           "XDG_RUNTIME_DIR": str(tmp_path / "run"), "TMPDIR": str(tmp_path / "tmp"), "PATH": "/usr/bin:/bin"}
+    p = subprocess.Popen([sys.executable, "-u", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    import threading
+    out: list[str] = []
+    ready = threading.Event()
+
+    def reader():  # readline blocks; keep it off the test thread so the deadline holds
+        for line in p.stdout:
+            out.append(line)
+            if "control panel" in line or "unavailable" in line:
+                ready.set()
+
+    t = threading.Thread(target=reader, daemon=True)
+    t.start()
+    try:
+        started = ready.wait(20)
+        p.send_signal(signal.SIGTERM)
+        p.wait(timeout=20)
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(5)
+    t.join(5)
+    log = "".join(out)
+    assert started, "app never reported its control panel:\n" + log
+    assert "migrated" in log, log
+    new_settings = json.loads((tmp_path / "cfg" / "market-ticker" / "settings.json").read_text())
+    assert [x["id"] for x in new_settings["positions"]] == ["p1"]       # not replaced by defaults
+    assert (tmp_path / "state" / "market-ticker" / "web_token").read_text() == "legacy-token-0123456789abcdef"
+    assert (tmp_path / "run" / "market-ticker" / "instance.lock").exists() or p.returncode == 0

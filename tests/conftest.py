@@ -18,6 +18,6 @@ def qapp():
 @pytest.fixture(autouse=True)
 def no_official_throttle(monkeypatch):
     """Tests never wait out the shared TWSE/TPEx request gap (no real requests are made)."""
-    from crypto_ticker import twstock
+    from market_ticker import twstock
     monkeypatch.setattr(twstock.OFFICIAL_LIMITER, "gap", 0)
     monkeypatch.setattr(twstock.OFFICIAL_LIMITER, "_last", -1e18)

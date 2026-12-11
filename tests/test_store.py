@@ -2,7 +2,7 @@ import pytest
 import json
 import time
 
-from crypto_ticker.store import PriceStore, format_change, format_price
+from market_ticker.store import PriceStore, format_change, format_price
 
 
 def test_format_price():
@@ -65,7 +65,7 @@ def test_stale_quote_flagged(qapp, tmp_path):
 
 
 def test_position_rows_and_snapshot(qapp, tmp_path):
-    from crypto_ticker.store import PriceStore
+    from market_ticker.store import PriceStore
     store = PriceStore(["BTC"], snapshot_path=tmp_path / "p.json")
     store.set_positions([
         {"id": "a", "symbol": "BTC", "side": "long", "entry": 100.0, "qty": 2.0, "leverage": 10.0,

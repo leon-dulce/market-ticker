@@ -1,12 +1,12 @@
 import pytest
-from crypto_ticker import charts as ch
-from crypto_ticker.config import UIState
-from crypto_ticker.store import PriceStore
-from crypto_ticker.widget import TickerWidget, chart_colors, UP, DOWN
+from market_ticker import charts as ch
+from market_ticker.config import UIState
+from market_ticker.store import PriceStore
+from market_ticker.widget import TickerWidget, chart_colors, UP, DOWN
 
 
 def make(qapp, tmp_path, monkeypatch, style):
-    monkeypatch.setattr("crypto_ticker.widget.save_state", lambda *_: None)
+    monkeypatch.setattr("market_ticker.widget.save_state", lambda *_: None)
     store = PriceStore(["BTC", "ETH"], snapshot_path=tmp_path / "p.json")
     store.set_tw({"symbols": ["2330"], "fee_discount": 1.0, "fee_min": 20, "vol_days": 5})
     hub = ch.ChartHub(None)
@@ -66,7 +66,7 @@ def test_chart_colors():
 
 def test_day_axis_draws_noon_bar_at_noon(qapp):
     from PySide6.QtGui import QColor, QImage
-    from crypto_ticker.chartview import ChartView
+    from market_ticker.chartview import ChartView
 
     view = ChartView("candle", 550, 60)
     view.resize(550, 60)
@@ -82,7 +82,7 @@ def test_day_axis_draws_noon_bar_at_noon(qapp):
 def test_widget_passes_day_positions(qapp, tmp_path, monkeypatch):
     w, hub, store = make(qapp, tmp_path, monkeypatch, "line")
     import datetime as dt
-    from crypto_ticker.twstock import TZ
+    from market_ticker.twstock import TZ
     noon = dt.datetime(2026, 12, 11, 12, 0, 5, tzinfo=TZ).timestamp()
     hub.on_tw_tick("2330", 1, 1, 1, 100, 10, noon, "open")
     assert w.chart_views["tw:2330"].positions == [36]
@@ -90,8 +90,8 @@ def test_widget_passes_day_positions(qapp, tmp_path, monkeypatch):
 
 # ---- F: separate window ----------------------------------------------------------------
 def test_chart_window_tiles_view_and_timeframe(qapp, tmp_path, monkeypatch):
-    from crypto_ticker.chartwin import ChartWindow
-    from crypto_ticker.widget import chart_colors
+    from market_ticker.chartwin import ChartWindow
+    from market_ticker.widget import chart_colors
     w, hub, store = make(qapp, tmp_path, monkeypatch, "off")
     win = ChartWindow(store, hub, {"style": "off", "timeframe": "1D", "colors": "market", "window_tf": "1W"},
                       chart_colors)
@@ -142,7 +142,7 @@ def test_hub_union_of_views():
 
 def test_ui_state_window_fields(tmp_path):
     import json
-    from crypto_ticker.config import load_state, save_state, UIState
+    from market_ticker.config import load_state, save_state, UIState
     p = tmp_path / "state.json"
     st = UIState(chart_window_open=True, chart_window_geom=[1, 2, 300, 200], chart_window_on_top=True)
     save_state(st, p)
@@ -155,8 +155,8 @@ def test_ui_state_window_fields(tmp_path):
 
 def test_chart_window_greys_out_stale_quotes(qapp, tmp_path, monkeypatch):
     import time as _t
-    from crypto_ticker.chartwin import ChartWindow
-    from crypto_ticker.widget import chart_colors
+    from market_ticker.chartwin import ChartWindow
+    from market_ticker.widget import chart_colors
     w, hub, store = make(qapp, tmp_path, monkeypatch, "off")
     store.on_quote("BTC", 100.0, 1.0, "binance")
     win = ChartWindow(store, hub, {"colors": "market", "window_tf": "1D"}, chart_colors)
@@ -174,8 +174,8 @@ def test_chart_window_greys_out_stale_quotes(qapp, tmp_path, monkeypatch):
 
 
 def test_chart_window_menu_actions(qapp, tmp_path, monkeypatch):
-    from crypto_ticker.chartwin import ChartWindow
-    from crypto_ticker.widget import chart_colors
+    from market_ticker.chartwin import ChartWindow
+    from market_ticker.widget import chart_colors
     w, hub, store = make(qapp, tmp_path, monkeypatch, "off")
     win = ChartWindow(store, hub, {"colors": "market", "window_tf": "1D"}, chart_colors)
     win.show()
@@ -195,7 +195,7 @@ def test_chart_window_menu_actions(qapp, tmp_path, monkeypatch):
 
 def test_retired_hover_style_falls_back_to_expand(tmp_path):
     import json
-    from crypto_ticker.settings import SettingsStore, ValidationError, validate_chart
+    from market_ticker.settings import SettingsStore, ValidationError, validate_chart
     p = tmp_path / "settings.json"
     p.write_text(json.dumps({"chart": {"style": "hover", "timeframe": "1M", "colors": "red_up", "window_tf": "1Y"}}))
     assert SettingsStore(p).section("chart") == {"style": "expand", "timeframe": "1M", "colors": "red_up",

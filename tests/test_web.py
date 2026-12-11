@@ -6,8 +6,8 @@ import time
 
 import pytest
 
-from crypto_ticker.settings import SettingsStore
-from crypto_ticker.web import AdminServer, WebBridge, load_token
+from market_ticker.settings import SettingsStore
+from market_ticker.web import AdminServer, WebBridge, load_token
 
 TOKEN = "t" * 32
 
@@ -125,7 +125,7 @@ def test_token_file_is_private_and_stable(tmp_path):
 
 def test_save_failure_returns_500_and_keeps_state(server, monkeypatch):
     srv, settings, events = server
-    import crypto_ticker.settings as mod
+    import market_ticker.settings as mod
 
     def boom(*a, **k):
         raise OSError(28, "No space left on device")

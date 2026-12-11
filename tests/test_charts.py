@@ -2,9 +2,9 @@ import datetime as dt
 
 import pytest
 
-from crypto_ticker import charts as ch
-from crypto_ticker.settings import ValidationError, validate_chart
-from crypto_ticker.twstock import TZ, parse_mis
+from market_ticker import charts as ch
+from market_ticker.settings import ValidationError, validate_chart
+from market_ticker.twstock import TZ, parse_mis
 
 
 def ts(day, h, m, s=0):  # December 2026, Taipei
@@ -199,9 +199,9 @@ def test_tw_daily_detects_otc(monkeypatch):
 
 
 def test_chart_pipeline_wiring(qapp, tmp_path):
-    from crypto_ticker.main import connect_chart_pipeline
-    from crypto_ticker.store import PriceStore
-    from crypto_ticker.twstock import TwFeed
+    from market_ticker.main import connect_chart_pipeline
+    from market_ticker.store import PriceStore
+    from market_ticker.twstock import TwFeed
 
     store = PriceStore(["BTC"], snapshot_path=tmp_path / "prices.json")
     tw = TwFeed([])

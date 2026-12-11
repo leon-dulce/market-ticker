@@ -23,7 +23,7 @@ BINANCE_WS = "wss://stream.binance.com:9443/stream?streams="
 COINGECKO_PRICE = "https://api.coingecko.com/api/v3/simple/price"
 MAX_USDTTWD = "https://max-api.maicoin.com/api/v2/tickers/usdttwd"
 BINANCE_KLINES = "https://api.binance.com/api/v3/klines"
-USER_AGENT = "crypto-ticker/0.1"
+USER_AGENT = "market-ticker/0.1"
 
 GECKO_POLL_SEC = 30
 HTTP_TIMEOUT = 6.0

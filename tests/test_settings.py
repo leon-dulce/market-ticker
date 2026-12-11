@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from crypto_ticker.settings import DEFAULTS, SettingsStore, ValidationError, validate_position
+from market_ticker.settings import DEFAULTS, SettingsStore, ValidationError, validate_position
 
 
 def test_defaults_when_missing(tmp_path):
@@ -73,7 +73,7 @@ def test_corrupt_file_and_bad_entries(tmp_path):
 
 
 def test_failed_save_keeps_previous_state(tmp_path, monkeypatch):
-    import crypto_ticker.settings as mod
+    import market_ticker.settings as mod
     s = SettingsStore(tmp_path / "settings.json")
     p = s.upsert("positions", {"symbol": "BTC", "side": "long", "entry": 1, "qty": 1})
     before = s.get()

@@ -3,9 +3,9 @@ import datetime as dt
 
 import pytest
 
-from crypto_ticker import twstock as tw
-from crypto_ticker.alerts import AlertEngine
-from crypto_ticker.settings import SettingsStore, ValidationError, validate_tw, validate_tw_position
+from market_ticker import twstock as tw
+from market_ticker.alerts import AlertEngine
+from market_ticker.settings import SettingsStore, ValidationError, validate_tw, validate_tw_position
 
 TZ = tw.TZ
 
@@ -180,8 +180,8 @@ def test_tw_fast_move_only_in_session(env):
 
 
 def test_connect_tw_pipeline(qapp, tmp_path):
-    from crypto_ticker.main import connect_tw_pipeline
-    from crypto_ticker.store import PriceStore
+    from market_ticker.main import connect_tw_pipeline
+    from market_ticker.store import PriceStore
     settings = SettingsStore(tmp_path / "s.json")
     settings.set_section("tw", {"symbols": ["2330", "9999"]})
     settings.upsert("tw_price_alerts", {"symbol": "2330", "op": "below", "price": 50})
@@ -252,9 +252,9 @@ def test_parse_mis_never_reuses_yesterdays_trade():
 
 
 def test_poll_overnight_no_trade_does_not_alert_or_chart(qapp, tmp_path, monkeypatch):
-    from crypto_ticker import charts as ch
-    from crypto_ticker.main import connect_chart_pipeline, connect_tw_pipeline
-    from crypto_ticker.store import PriceStore
+    from market_ticker import charts as ch
+    from market_ticker.main import connect_chart_pipeline, connect_tw_pipeline
+    from market_ticker.store import PriceStore
 
     settings = SettingsStore(tmp_path / "s.json")
     engine = AlertEngine(settings)

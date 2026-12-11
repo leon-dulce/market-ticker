@@ -75,7 +75,7 @@ LISTS = {"positions", "price_alerts", "tw_positions", "tw_price_alerts"}
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "crypto-ticker"
+    server_version = "market-ticker"
     bridge: WebBridge  # set on the subclass made by AdminServer
 
     def log_message(self, fmt, *args):  # keep the journal quiet
@@ -142,7 +142,7 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             if not self._guard(api=False):
                 return
-            html = resources.files("crypto_ticker").joinpath("admin.html").read_bytes()
+            html = resources.files("market_ticker").joinpath("admin.html").read_bytes()
             self._send(HTTPStatus.OK, html, "text/html; charset=utf-8")
             return
         if path == "/favicon.ico":

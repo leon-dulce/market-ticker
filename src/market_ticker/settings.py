@@ -1,6 +1,6 @@
 """App-managed settings edited from the web admin: positions, alerts, overrides.
 
-Stored as JSON in ~/.config/crypto-ticker/settings.json. All access goes through
+Stored as JSON in ~/.config/market-ticker/settings.json. All access goes through
 SettingsStore, which is shared by the GUI thread and the web server thread.
 """
 from __future__ import annotations

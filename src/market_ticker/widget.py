@@ -69,7 +69,7 @@ class TickerWidget(QWidget):
         self._last_price: dict[str, str] = {}
         self._pos_sig: tuple = ()
 
-        self.setWindowTitle("Crypto Ticker")
+        self.setWindowTitle("Market Ticker")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self._apply_flags()
 

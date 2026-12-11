@@ -3,19 +3,63 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "crypto-ticker"
-STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "crypto-ticker"
+CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "market-ticker"
+STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "market-ticker"
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 STATE_FILE = STATE_DIR / "state.json"
 
 
+# The app was called "crypto-ticker" before; its folders are copied over once (see migrate_legacy_dirs).
+LEGACY_NAME = "crypto-ticker"
+
+
+class MigrationError(RuntimeError):
+    """Old settings exist but could not be copied: the app must not start with fresh defaults."""
+
+
+def legacy_lock_path() -> Path:
+    """Single-instance lock of the pre-rename app, exactly where crypto-ticker put it
+    (its fallback without XDG_RUNTIME_DIR was /tmp/crypto-ticker-<uid>/crypto-ticker)."""
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/{LEGACY_NAME}-{os.getuid()}"
+    return Path(base) / LEGACY_NAME / "instance.lock"
+
+
+def migrate_legacy_dirs(dirs: tuple[Path, ...] = (CONFIG_DIR, STATE_DIR)) -> list[str]:
+    """Copy each old crypto-ticker folder to its new name if the new one does not exist yet.
+
+    The old folders are kept. The copy goes to a temporary name first and is renamed into
+    place, so an interrupted copy leaves no new folder. copytree keeps file modes (the 0600
+    web token stays private). Raises MigrationError if any copy fails: starting anyway would
+    create fresh default folders and the old data would never be copied afterwards.
+    """
+    done, failed = [], []
+    for new in dirs:
+        old = new.with_name(LEGACY_NAME)
+        if new.exists() or not old.is_dir():
+            continue
+        tmp = new.with_name(f".{new.name}.migrating-{os.getpid()}")
+        shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            shutil.copytree(old, tmp, symlinks=True)
+            os.replace(tmp, new)
+        except OSError as exc:
+            shutil.rmtree(tmp, ignore_errors=True)
+            failed.append(f"{old} -> {new}: {exc}")
+            continue
+        done.append(f"{old} -> {new}")
+    if failed:
+        raise MigrationError("; ".join(failed))
+    return done
+
+
 def runtime_dir() -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/crypto-ticker-{os.getuid()}"
-    return Path(base) / "crypto-ticker"
+    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/market-ticker-{os.getuid()}"
+    return Path(base) / "market-ticker"
 
 
 # Symbol -> CoinGecko id, used for the REST fallback. Extend via [coingecko_ids] in config.
@@ -30,8 +74,8 @@ DEFAULT_COINGECKO_IDS = {
 }
 
 DEFAULT_CONFIG_TEXT = """\
-# Crypto Ticker 設定檔。修改後重新啟動程式生效：
-#   systemctl --user restart crypto-ticker
+# Market Ticker 設定檔。修改後重新啟動程式生效：
+#   systemctl --user restart market-ticker
 # 倉位、通知、幣種與外觀也可以在「控制後台」修改（卡片右鍵 →「開啟控制後台…」），
 # 後台存的值放在 settings.json，會覆蓋這裡的同名設定。
 

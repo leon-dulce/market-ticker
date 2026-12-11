@@ -1,5 +1,5 @@
 import json
-from crypto_ticker.feed import parse_mini_ticker
+from market_ticker.feed import parse_mini_ticker
 
 
 def test_parse_combined_stream():
@@ -24,7 +24,7 @@ def test_parse_zero_open():
 
 
 def test_usd_to_usdt_rebases_price_and_change():
-    from crypto_ticker.feed import usd_to_usdt
+    from market_ticker.feed import usd_to_usdt
     price, change = usd_to_usdt(100.0, 10.0, 0.98, 0.0)
     assert abs(price - 102.0408) < 1e-3
     assert abs(change - 10.0) < 1e-9
@@ -34,8 +34,8 @@ def test_usd_to_usdt_rebases_price_and_change():
 
 def test_stop_before_loop_setup_is_not_lost(qapp):
     import time
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
 
     class SlowStart(PriceFeed):
         def run(self):
@@ -55,8 +55,8 @@ def test_stop_before_loop_setup_is_not_lost(qapp):
 
 def test_stale_symbols_per_pair(qapp):
     import time
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
 
     f = PriceFeed(Config(symbols=["BTC", "ETH"], fallback_after_sec=15))
     now = time.monotonic()
@@ -66,8 +66,8 @@ def test_stale_symbols_per_pair(qapp):
 
 
 def test_poll_gecko_emits_usdt_not_usd(qapp, monkeypatch):
-    from crypto_ticker import feed as feed_mod
-    from crypto_ticker.config import Config
+    from market_ticker import feed as feed_mod
+    from market_ticker.config import Config
 
     monkeypatch.setattr(feed_mod, "http_json", lambda url, timeout=0: {
         "bitcoin": {"usd": 100.0, "usd_24h_change": 10.0},
@@ -85,8 +85,8 @@ def test_poll_gecko_emits_usdt_not_usd(qapp, monkeypatch):
 def test_fallback_loop_polls_only_stale_symbols(qapp):
     import asyncio
     import time
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
 
     f = PriceFeed(Config(symbols=["BTC", "ETH"], fallback_after_sec=15))
     polled = []
@@ -116,8 +116,8 @@ def test_default_executor_joined_on_stop(qapp):
     import asyncio
     import threading
     import time
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
 
     done = threading.Event()
 
@@ -138,7 +138,7 @@ def test_default_executor_joined_on_stop(qapp):
 
 
 def test_parse_kline_and_closed_bars():
-    from crypto_ticker.feed import closed_bars, parse_kline
+    from market_ticker.feed import closed_bars, parse_kline
     msg = {"stream": "btcusdt@kline_5m", "data": {"e": "kline", "s": "BTCUSDT", "k": {
         "t": 1700000000000, "s": "BTCUSDT", "i": "5m", "o": "100", "c": "101.5", "v": "12.5", "x": False}}}
     assert parse_kline(msg) == ("BTC", "5m", 1700000000000, 100.0, 101.5, 12.5, False)
@@ -149,8 +149,8 @@ def test_parse_kline_and_closed_bars():
 
 
 def test_ws_message_routing(qapp):
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
     feed = PriceFeed(Config(symbols=["BTC"]), "1m")
     quotes, klines = [], []
     feed.quote.connect(lambda *a: quotes.append(a))
@@ -165,9 +165,9 @@ def test_ws_message_routing(qapp):
 
 
 def test_fetch_klines_uses_request_start_as_cutoff(qapp, monkeypatch):
-    import crypto_ticker.feed as feed_mod
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
+    import market_ticker.feed as feed_mod
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
     clock = {"t": 100.0}
     monkeypatch.setattr(feed_mod.time, "time", lambda: clock["t"])
 

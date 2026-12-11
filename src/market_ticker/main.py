@@ -82,7 +82,7 @@ def main() -> int:
     from .widget import TickerWidget
 
     app = QApplication(sys.argv)
-    app.setApplicationName("crypto-ticker")
+    app.setApplicationName("market-ticker")
     app.setQuitOnLastWindowClosed(False)
 
     # Single instance: an exclusive lock file owns the instance for its whole
@@ -104,13 +104,37 @@ def main() -> int:
                 probe.waitForBytesWritten(300)
                 break
             time.sleep(0.2)
-        print("crypto-ticker is already running.")
+        print("market-ticker is already running.")
         return 0
     QLocalServer.removeServer(server_name)  # safe: we hold the lock, so any socket is stale
     server = QLocalServer()
     if not server.listen(server_name):
         print(f"[main] cannot listen on {server_name}: {server.errorString()}; continuing without show-IPC")
 
+    from .config import MigrationError, legacy_lock_path, migrate_legacy_dirs
+
+    # The pre-rename app (crypto-ticker) uses its own lock: hold it too, so the old and new
+    # versions never run together and the old one cannot change settings while we copy them.
+    legacy_lock_path().parent.mkdir(parents=True, exist_ok=True)
+    legacy_lock = QLockFile(str(legacy_lock_path()))
+    legacy_lock.setStaleLockTime(0)
+    if not legacy_lock.tryLock(0):
+        print("[main] the old crypto-ticker is still running; close it first "
+              "(systemctl --user disable --now crypto-ticker, or quit it from its menu)")
+        server.close()
+        lock.unlock()
+        return 1
+    # Before anything reads or creates config/state: bring over settings saved under the old name.
+    try:
+        for moved in migrate_legacy_dirs():
+            print(f"[main] migrated {moved}")
+    except MigrationError as exc:
+        print(f"[main] cannot copy the old crypto-ticker settings ({exc}); not starting, so nothing "
+              "is created that would block a retry. Fix the cause and start again.")
+        server.close()
+        legacy_lock.unlock()
+        lock.unlock()
+        return 1
     cfg = load_config()
     state = load_state()
     settings = SettingsStore()
@@ -146,7 +170,7 @@ def main() -> int:
     tray = None
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(icon)
-        tray.setToolTip("Crypto Ticker")
+        tray.setToolTip("Market Ticker")
 
         def rebuild_menu(*_):
             tray.setContextMenu(widget.build_menu(None))
@@ -195,7 +219,7 @@ def main() -> int:
             QDesktopServices.openUrl(QUrl(web["admin"].url))
         else:
             notifier.notify("error", "控制後台尚未啟動",
-                            f"埠 {cfg.web_port} 被占用，程式會持續重試；詳見 journalctl --user -u crypto-ticker")
+                            f"埠 {cfg.web_port} 被占用，程式會持續重試；詳見 journalctl --user -u market-ticker")
 
     widget.admin_requested.connect(open_admin)
 
@@ -323,6 +347,7 @@ def main() -> int:
             lock.unlock()
             os._exit(1)
         server.close()
+        legacy_lock.unlock()
         lock.unlock()
         app.quit()
 
@@ -358,5 +383,5 @@ def main() -> int:
         # Same PID, so a systemd service stays "active"; env (PYTHONPATH, QT_QPA_PLATFORM) is kept.
         print("[main] restarting")
         sys.stdout.flush()
-        os.execv(sys.executable, [sys.executable, "-m", "crypto_ticker", *sys.argv[1:]])
+        os.execv(sys.executable, [sys.executable, "-m", "market_ticker", *sys.argv[1:]])
     return code

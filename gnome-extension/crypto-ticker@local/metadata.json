@@ -1,7 +1,0 @@
-{
-  "uuid": "crypto-ticker@local",
-  "name": "Crypto Ticker",
-  "description": "在頂部列顯示 crypto-ticker 的即時加密貨幣報價（資料來自本機 crypto-ticker 程式）。",
-  "shell-version": ["50"],
-  "version": 1
-}

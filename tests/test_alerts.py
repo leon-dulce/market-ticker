@@ -1,7 +1,7 @@
 import pytest
 
-from crypto_ticker.alerts import AlertEngine, position_pnl
-from crypto_ticker.settings import SettingsStore
+from market_ticker.alerts import AlertEngine, position_pnl
+from market_ticker.settings import SettingsStore
 
 
 class Clock:
@@ -263,7 +263,7 @@ def test_rest_history_does_not_overwrite_ws_close(env):
 def test_disable_save_failure_still_notifies_once(env, monkeypatch):
     settings, engine, clock, fired = env
     settings.upsert("price_alerts", {"symbol": "BTC", "op": "below", "price": 95})
-    import crypto_ticker.settings as mod
+    import market_ticker.settings as mod
 
     def boom(*a, **k):
         raise OSError(28, "No space left on device")
@@ -275,15 +275,15 @@ def test_disable_save_failure_still_notifies_once(env, monkeypatch):
 
 
 def test_stale_fallback_rejected_by_store_does_not_alert(qapp, tmp_path):
-    from crypto_ticker.store import PriceStore
+    from market_ticker.store import PriceStore
     settings = SettingsStore(tmp_path / "s.json")
     settings.set_section("fast_move", {"enabled": False})
     settings.upsert("price_alerts", {"symbol": "BTC", "op": "below", "price": 95})
     engine = AlertEngine(settings)
     store = PriceStore(["BTC"], snapshot_path=tmp_path / "p.json")
-    from crypto_ticker.config import Config
-    from crypto_ticker.feed import PriceFeed
-    from crypto_ticker.main import connect_pipeline
+    from market_ticker.config import Config
+    from market_ticker.feed import PriceFeed
+    from market_ticker.main import connect_pipeline
     feed = PriceFeed(Config(symbols=["BTC"]), "1m")  # never started: signals emitted by hand
     connect_pipeline(feed, store, engine)  # the wiring main() uses
     fired = []
