@@ -209,3 +209,24 @@ def test_retired_hover_style_falls_back_to_expand(tmp_path):
             validate_chart({"style": bad})
     p.write_text(json.dumps({"chart": {"style": [], "timeframe": "1M"}}))
     assert SettingsStore(p).section("chart")["style"] == "expand"
+
+
+def test_quote_lines_and_tray_menu(qapp, tmp_path, monkeypatch):
+    from market_ticker.widget import quote_lines
+    w, hub, store = make(qapp, tmp_path, monkeypatch, "off")
+    store.on_quote("BTC", 90000.0, 1.2, "binance")
+    from market_ticker.settings import validate_position
+    store.set_positions([validate_position({"symbol": "BTC", "side": "long", "entry": 80000, "qty": 0.5,
+                                            "leverage": 1})])
+    store.on_tw_quote("2330", "台積電", 2120, 2110, 100, 0, "open")
+    lines = quote_lines(store)
+    assert lines[0].startswith("BTC  90,000.0") and lines[1].startswith("    ")
+    assert "ETH  —" in lines and any(l.startswith("2330 台積電  2,120") for l in lines)
+    menu = w.build_tray_menu()
+    texts = [a.text() for a in menu.actions()]
+    assert texts[0] == lines[0] and not menu.actions()[0].isEnabled()
+    assert "開啟控制後台…" in texts and "結束" in texts
+    store.on_quote("BTC", 91000.0, 2.0, "binance")
+    menu.aboutToShow.emit()                                      # refreshed when opened
+    assert menu.actions()[0].text().startswith("BTC  91,000.0")
+    assert sum(1 for a in menu.actions() if a.text() == "結束") == 1   # rebuilt, not appended

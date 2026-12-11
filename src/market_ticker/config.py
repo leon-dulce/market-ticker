@@ -8,8 +8,11 @@ import tomllib
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "market-ticker"
-STATE_DIR = Path(os.environ.get("XDG_STATE_HOME", Path.home() / ".local/state")) / "market-ticker"
+from . import platforms
+
+# Linux: ~/.config / ~/.local/state (XDG); macOS: ~/Library/Application Support; Windows: %APPDATA%.
+CONFIG_DIR = platforms.config_dir()
+STATE_DIR = platforms.state_dir()
 CONFIG_FILE = CONFIG_DIR / "config.toml"
 STATE_FILE = STATE_DIR / "state.json"
 
@@ -22,9 +25,12 @@ class MigrationError(RuntimeError):
     """Old settings exist but could not be copied: the app must not start with fresh defaults."""
 
 
-def legacy_lock_path() -> Path:
+def legacy_lock_path() -> Path | None:
     """Single-instance lock of the pre-rename app, exactly where crypto-ticker put it
-    (its fallback without XDG_RUNTIME_DIR was /tmp/crypto-ticker-<uid>/crypto-ticker)."""
+    (its fallback without XDG_RUNTIME_DIR was /tmp/crypto-ticker-<uid>/crypto-ticker).
+    None off Linux: crypto-ticker only ever ran there."""
+    if platforms.current() != "linux":
+        return None
     base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/{LEGACY_NAME}-{os.getuid()}"
     return Path(base) / LEGACY_NAME / "instance.lock"
 
@@ -58,8 +64,7 @@ def migrate_legacy_dirs(dirs: tuple[Path, ...] = (CONFIG_DIR, STATE_DIR)) -> lis
 
 
 def runtime_dir() -> Path:
-    base = os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/market-ticker-{os.getuid()}"
-    return Path(base) / "market-ticker"
+    return platforms.runtime_dir()
 
 
 # Symbol -> CoinGecko id, used for the REST fallback. Extend via [coingecko_ids] in config.
@@ -113,6 +118,38 @@ class Config:
 
     def gecko_id(self, symbol: str) -> str | None:
         return self.coingecko_ids.get(symbol) or DEFAULT_COINGECKO_IDS.get(symbol)
+
+
+def _source_dir(new: Path) -> Path:
+    """The folder the app will actually read: the new one once it exists (main never migrates
+    over it), otherwise the legacy one that migration will copy into place."""
+    return new if new.exists() else new.with_name(LEGACY_NAME)
+
+
+def peek_web_port(config_dir: Path | None = None) -> int:
+    """web_port the app will use, without creating anything (the installer must not create the
+    new folders: their existence is what tells the app the old settings were already copied).
+    Same fallback rules as load_config: a missing or unreadable file means the default."""
+    d = _source_dir(config_dir or CONFIG_DIR)
+    try:
+        data = tomllib.loads((d / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError):
+        return Config().web_port
+    port = data.get("web_port")
+    if isinstance(port, int) and 1024 <= port <= 65000:
+        return port
+    return Config().web_port
+
+
+def peek_token(state_dir: Path | None = None) -> str | None:
+    """The admin token the app will use, or None if it does not exist yet (the app makes a new
+    one at start). Reads only the folder the app will read; creates nothing."""
+    d = _source_dir(state_dir or STATE_DIR)
+    try:
+        tok = (d / "web_token").read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return tok if len(tok) >= 20 else None
 
 
 def load_config(path: Path = CONFIG_FILE) -> Config:

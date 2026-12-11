@@ -55,7 +55,8 @@ def test_migrate_legacy_dirs_copies_once_and_keeps_modes(tmp_path):
     done = migrate_legacy_dirs((new_cfg, new_state))
     assert len(done) == 2
     assert (new_cfg / "settings.json").read_text() == '{"positions": []}'
-    assert stat.S_IMODE(os.stat(new_state / "web_token").st_mode) == 0o600
+    if os.name == "posix":
+        assert stat.S_IMODE(os.stat(new_state / "web_token").st_mode) == 0o600
     assert old_cfg.exists()                                   # old folder kept
     assert not list((tmp_path / "config").glob(".market-ticker.migrating-*"))
 
@@ -90,7 +91,12 @@ def test_migrate_legacy_dirs_failed_copy_leaves_no_partial_dir(tmp_path, monkeyp
 
 def test_legacy_lock_path_matches_old_app(monkeypatch):
     import os
+    import sys
+    import pytest
     from market_ticker.config import legacy_lock_path
+    if not sys.platform.startswith("linux"):
+        assert legacy_lock_path() is None
+        pytest.skip("the old app only ever ran on Linux")
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
     assert str(legacy_lock_path()) == "/run/user/1000/crypto-ticker/instance.lock"
     monkeypatch.delenv("XDG_RUNTIME_DIR")

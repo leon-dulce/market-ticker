@@ -61,6 +61,21 @@ def connect_chart_pipeline(store, tw_feed, hub) -> None:
     tw_feed.tick.connect(hub.on_tw_tick)
 
 
+def restart_windows(popen=None) -> None:
+    """os.execv on Windows starts a child and exits (and mangles paths with spaces): start a
+    detached copy instead (our lock is already released). The login launcher (.pyw) only put
+    src on *its own* sys.path, so pass it to the new process explicitly."""
+    import subprocess
+
+    from . import platforms
+    from .autostart import default_src
+
+    flags = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    env = {**os.environ, "PYTHONPATH": str(default_src()), "PYTHONDONTWRITEBYTECODE": "1"}
+    (popen or subprocess.Popen)([platforms.gui_python(), "-m", "market_ticker", *sys.argv[1:]], creationflags=flags,
+                                close_fds=True, env=env)
+
+
 def main() -> int:
     _prefer_xwayland()
 
@@ -91,7 +106,9 @@ def main() -> int:
 
     runtime_dir().mkdir(parents=True, exist_ok=True)
     # Absolute path in the same dir as the lock, so lock and socket always share a scope.
-    server_name = str(runtime_dir() / "ipc.sock")
+    from . import platforms
+
+    server_name = platforms.ipc_name(runtime_dir())  # socket path on Unix, pipe name on Windows
     lock = QLockFile(str(runtime_dir() / "instance.lock"))
     lock.setStaleLockTime(0)  # stale = owner PID gone, not age-based
     if not lock.tryLock(0):
@@ -115,10 +132,17 @@ def main() -> int:
 
     # The pre-rename app (crypto-ticker) uses its own lock: hold it too, so the old and new
     # versions never run together and the old one cannot change settings while we copy them.
-    legacy_lock_path().parent.mkdir(parents=True, exist_ok=True)
-    legacy_lock = QLockFile(str(legacy_lock_path()))
-    legacy_lock.setStaleLockTime(0)
-    if not legacy_lock.tryLock(0):
+    class _NoLock:  # off Linux there was never an old app
+        def unlock(self):
+            pass
+
+    old_path = legacy_lock_path()
+    legacy_lock = _NoLock()
+    if old_path is not None:
+        old_path.parent.mkdir(parents=True, exist_ok=True)
+        legacy_lock = QLockFile(str(old_path))
+        legacy_lock.setStaleLockTime(0)
+    if old_path is not None and not legacy_lock.tryLock(0):
         print("[main] the old crypto-ticker is still running; close it first "
               "(systemctl --user disable --now crypto-ticker, or quit it from its menu)")
         server.close()
@@ -171,13 +195,20 @@ def main() -> int:
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray = QSystemTrayIcon(icon)
         tray.setToolTip("Market Ticker")
+        from .widget import quote_lines
 
-        def rebuild_menu(*_):
-            tray.setContextMenu(widget.build_menu(None))
+        # On macOS / Windows the tray is the quick view (no GNOME top bar): prices + P&L on top,
+        # rebuilt whenever the menu opens; the tooltip follows the live quotes.
+        tray_menu = widget.build_tray_menu()
+        tray.setContextMenu(tray_menu)
 
-        rebuild_menu()
-        widget.visibility_changed.connect(rebuild_menu)
-        store.changed.connect(lambda s: rebuild_menu() if not s else None)
+        def refresh_tooltip(*_):
+            tray.setToolTip("\n".join(["Market Ticker", *quote_lines(store)[:12]]))
+
+        tip_timer = QTimer(interval=2000)
+        tip_timer.timeout.connect(refresh_tooltip)
+        tip_timer.start()
+        refresh_tooltip()
         tray.activated.connect(
             lambda reason: widget.toggle_visible()
             if reason == QSystemTrayIcon.ActivationReason.Trigger else None
@@ -190,7 +221,9 @@ def main() -> int:
     # ---- web admin -------------------------------------------------------
     # Fixed port (config.toml web_port) so the bookmarked URL never changes. If it is taken,
     # keep retrying the same port instead of moving to another one.
-    bridge = WebBridge(settings, load_token())
+    from .autostart import Autostart
+
+    bridge = WebBridge(settings, load_token(), autostart=Autostart())
     web = {"admin": None, "warned": False}
     web_retry = QTimer(singleShot=True, interval=10_000)
 
@@ -315,7 +348,15 @@ def main() -> int:
     def on_new_connection():
         sock = server.nextPendingConnection()
         if sock:
-            sock.readyRead.connect(show_widget)
+            def on_ready(s=sock):
+                # "quit" comes from the uninstaller (same user only: socket in a 0700 dir / pipe);
+                # anything else (a second launch says "show") brings the card up.
+                if b"quit" in bytes(s.readAll()):
+                    QTimer.singleShot(0, shutdown)
+                else:
+                    show_widget()
+
+            sock.readyRead.connect(on_ready)
             sock.disconnected.connect(sock.deleteLater)
 
     server.newConnection.connect(on_new_connection)
@@ -380,8 +421,12 @@ def main() -> int:
     chart_feed.start()
     code = app.exec()
     if restart:
-        # Same PID, so a systemd service stays "active"; env (PYTHONPATH, QT_QPA_PLATFORM) is kept.
         print("[main] restarting")
-        sys.stdout.flush()
+        if sys.stdout is not None:       # pythonw (Windows login start) has no stdout
+            sys.stdout.flush()
+        if platforms.current() == "windows":
+            restart_windows()
+            return 0
+        # Same PID, so a systemd service stays "active"; env (PYTHONPATH, QT_QPA_PLATFORM) is kept.
         os.execv(sys.executable, [sys.executable, "-m", "market_ticker", *sys.argv[1:]])
     return code

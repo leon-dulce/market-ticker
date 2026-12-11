@@ -54,12 +54,30 @@ class WebBridge(QObject):
     test_notify_requested = Signal()
     restart_requested = Signal()
 
-    def __init__(self, settings: SettingsStore, token: str, parent=None):
+    def __init__(self, settings: SettingsStore, token: str, parent=None, autostart=None):
         super().__init__(parent)
         self.settings = settings
         self.token = token
+        self.autostart = autostart            # autostart.Autostart, or None (switch hidden)
+        self._autostart_lock = threading.Lock()
         self._lock = threading.Lock()
         self._live: dict = {}
+
+    def autostart_state(self) -> dict:
+        a = self.autostart
+        if a is None:
+            return {"available": False}
+        with self._autostart_lock:
+            try:
+                enabled = a.is_enabled()
+            except Exception as exc:  # e.g. systemctl missing
+                return {"available": False, "error": str(exc)}
+        return {"available": True, "enabled": enabled, "platform": a.plat, "method": a.describe()}
+
+    def set_autostart(self, enabled: bool) -> dict:
+        with self._autostart_lock:
+            (self.autostart.enable if enabled else self.autostart.disable)()
+        return self.autostart_state()
 
     def publish(self, live: dict) -> None:
         with self._lock:
@@ -156,6 +174,8 @@ class Handler(BaseHTTPRequestHandler):
         name, _ = self._route()
         if name == "state":
             self._json(HTTPStatus.OK, {"settings": self.bridge.settings.get(), "live": self.bridge.live()})
+        elif name == "autostart":
+            self._json(HTTPStatus.OK, self.bridge.autostart_state())
         else:
             self._error(HTTPStatus.NOT_FOUND, "not found")
 
@@ -202,6 +222,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._body()
                 b.test_notify_requested.emit()
                 self._json(HTTPStatus.OK, {"ok": True})
+            elif method == "PUT" and name == "autostart" and item_id is None:
+                body = self._body()
+                enabled = body.get("enabled") if isinstance(body, dict) else None
+                if not isinstance(enabled, bool):
+                    raise ValidationError("enabled 必須是 true/false")
+                if b.autostart is None:
+                    self._error(HTTPStatus.NOT_FOUND, "這個平台不支援開機自動啟動")
+                    return
+                try:
+                    self._json(HTTPStatus.OK, b.set_autostart(enabled))
+                except RuntimeError as exc:
+                    self._error(HTTPStatus.INTERNAL_SERVER_ERROR, f"設定失敗：{exc}")
             elif method == "POST" and name == "restart" and item_id is None:
                 self._body()
                 self._json(HTTPStatus.OK, {"ok": True})

@@ -172,3 +172,48 @@ def test_chart_route(server):
     for bad in ([], {}, "x"):
         assert req(srv, "PUT", "/api/chart", {"style": bad})[0] == 400
     assert req(srv, "PUT", "/api/chart", {"window_tf": "5Y"})[0] == 400
+
+
+def test_autostart_route(qapp, tmp_path):
+    from market_ticker.settings import SettingsStore as S
+
+    class Fake:
+        plat = "macos"
+
+        def __init__(self):
+            self.on = False
+            self.fail = False
+
+        def is_enabled(self):
+            return self.on
+
+        def enable(self):
+            if self.fail:
+                raise RuntimeError("launchctl 失敗")
+            self.on = True
+
+        def disable(self):
+            self.on = False
+
+        def describe(self):
+            return "LaunchAgent x"
+
+    fake = Fake()
+    bridge = WebBridge(S(tmp_path / "s.json"), TOKEN, autostart=fake)
+    srv = AdminServer(bridge, 18766, tries=50)
+    srv.start()
+    try:
+        status, v = req(srv, "GET", "/api/autostart")
+        assert status == 200 and v == {"available": True, "enabled": False, "platform": "macos",
+                                       "method": "LaunchAgent x"}
+        assert req(srv, "PUT", "/api/autostart", {"enabled": True})[1]["enabled"] is True
+        assert req(srv, "PUT", "/api/autostart", {"enabled": "yes"})[0] == 400
+        fake.fail = True
+        fake.on = False
+        status, v = req(srv, "PUT", "/api/autostart", {"enabled": True})
+        assert status == 500 and "launchctl" in v["error"]
+        assert req(srv, "GET", "/api/autostart", token="bad")[0] == 401
+    finally:
+        srv.stop()
+    none = WebBridge(S(tmp_path / "t.json"), TOKEN)
+    assert none.autostart_state() == {"available": False}

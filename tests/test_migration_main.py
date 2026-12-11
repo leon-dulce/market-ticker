@@ -26,7 +26,8 @@ def legacy(tmp_path):
     return old_cfg
 
 
-@pytest.mark.skipif(os.geteuid() == 0, reason="root can read chmod-000 files")
+@pytest.mark.skipif(sys.platform.startswith("win") or os.geteuid() == 0,
+                    reason="chmod 000 does not block reads on Windows or for root")
 def test_failed_migration_does_not_start_or_create_new_dirs(tmp_path):
     old_cfg = legacy(tmp_path)
     secret = old_cfg / "unreadable"
@@ -42,6 +43,7 @@ def test_failed_migration_does_not_start_or_create_new_dirs(tmp_path):
     assert not (tmp_path / "state" / "market-ticker").exists()   # no fresh token that would block a retry
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the old app only ever ran on Linux")
 def test_running_old_app_blocks_new_one(tmp_path):
     from PySide6.QtCore import QLockFile
     legacy(tmp_path)
@@ -105,3 +107,38 @@ def test_successful_migration_runs_before_settings_are_read(tmp_path):
     assert [x["id"] for x in new_settings["positions"]] == ["p1"]       # not replaced by defaults
     assert (tmp_path / "state" / "market-ticker" / "web_token").read_text() == "legacy-token-0123456789abcdef"
     assert (tmp_path / "run" / "market-ticker" / "instance.lock").exists() or p.returncode == 0
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="uses a unix socket path; Windows pipe is covered in CI")
+def test_uninstall_quit_stops_a_running_app(tmp_path):
+    import threading
+    from market_ticker.autostart import Autostart
+    cfg = tmp_path / "cfg" / "market-ticker"
+    cfg.mkdir(parents=True)
+    (cfg / "config.toml").write_text("web_port = 28961\n")
+    (tmp_path / "run").mkdir(mode=0o700)
+    (tmp_path / "tmp").mkdir()
+    env = {**os.environ, "PYTHONPATH": str(SRC), "PYTHONDONTWRITEBYTECODE": "1", "QT_QPA_PLATFORM": "offscreen",
+           "XDG_CONFIG_HOME": str(tmp_path / "cfg"), "XDG_STATE_HOME": str(tmp_path / "state"),
+           "XDG_RUNTIME_DIR": str(tmp_path / "run"), "TMPDIR": str(tmp_path / "tmp"), "PATH": "/usr/bin:/bin"}
+    p = subprocess.Popen([sys.executable, "-u", "-m", "market_ticker"], env=env, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True)
+    up = threading.Event()
+    out = []
+
+    def reader():
+        for line in p.stdout:
+            out.append(line)
+            if "control panel" in line:
+                up.set()
+
+    threading.Thread(target=reader, daemon=True).start()
+    try:
+        assert up.wait(20), "".join(out)
+        a = Autostart(home=tmp_path / "home", env={"XDG_RUNTIME_DIR": str(tmp_path / "run")})
+        assert a.quit_running(timeout=15) == "已關閉執行中的 market-ticker"
+        assert p.wait(10) == 0
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait(5)

@@ -20,14 +20,26 @@
 
 ## 安裝 / 移除
 
-```bash
-./install.sh     # 建 venv、啟用開機自動啟動（systemd user service）、安裝頂部列擴充
-./uninstall.sh   # 移除服務、啟動器、擴充（保留設定檔）
-```
+需要 Python 3.11 以上。安裝程式會自動判斷系統（Linux／macOS／Windows），在專案資料夾建立 `.venv`、安裝套件，再開啟圖形化安裝精靈（選擇是否登入後自動啟動、是否安裝 GNOME 頂部列、是否立刻啟動）。
 
-第一次安裝後要**重新登入一次**，頂部列才會出現（GNOME Wayland 只在登入時掃描新擴充）。
+| 系統 | 安裝 | 移除（保留設定與資料） |
+|---|---|---|
+| Ubuntu / Linux | `python3 install.py`（或 `./install.sh`） | `python3 install.py --uninstall`（或 `./uninstall.sh`） |
+| macOS | `python3 install.py` | `python3 install.py --uninstall` |
+| Windows | `py install.py` | `py install.py --uninstall` |
 
-**從舊名 crypto-ticker 升級**：直接執行 `./install.sh`。它會停用並移除舊的 `crypto-ticker` 服務、啟動器與頂部列擴充，再裝上 `market-ticker`；新版第一次啟動時會把 `~/.config/crypto-ticker`、`~/.local/state/crypto-ticker` 複製成 `market-ticker`（倉位、通知、台股、K 線設定、卡片位置、後台 token 都保留，後台網址不變；舊資料夾保留，確認沒問題後可自行刪除）。頂部列要重新登入一次才會換成新擴充。
+其他選項：`--no-gui`（純文字）、`--no-autostart`、`--no-extension`、`--no-start`、`-y`（不詢問）。控制後台「一般」→「程式」也可以切換「開機（登入）後自動啟動」。
+
+| | Linux（GNOME） | macOS | Windows |
+|---|---|---|---|
+| 登入後自動啟動 | systemd 使用者服務 `market-ticker` | LaunchAgent `~/Library/LaunchAgents/com.market-ticker.app.plist` | 登錄機碼 `HKCU\…\Run\market-ticker` |
+| 快速查看價格／損益 | GNOME 頂部列 | 選單列圖示的選單 | 工作列右下角圖示的選單 |
+| 設定檔 | `~/.config/market-ticker/` | `~/Library/Application Support/market-ticker/` | `%APPDATA%\market-ticker\` |
+
+- Linux：第一次安裝後要**重新登入一次**，頂部列才會出現（GNOME Wayland 只在登入時掃描新擴充）。
+- macOS／Windows：程式碼已支援，並加入了 GitHub Actions（`.github/workflows/tests.yml`，推送到 GitHub 後會在 macOS／Windows 上跑測試與實際啟動檢查），但**還沒有在實機上驗收**（卡片外觀、拖曳、選單列／工作列圖示、登入自動啟動）。macOS 內建的 python3 太舊，請從 python.org 安裝 3.11 以上。
+
+**從舊名 crypto-ticker 升級**（Linux）：直接執行安裝程式。它會停用並移除舊的 `crypto-ticker` 服務、啟動器與頂部列擴充，再裝上 `market-ticker`；新版第一次啟動時會把 `~/.config/crypto-ticker`、`~/.local/state/crypto-ticker` 複製成 `market-ticker`（倉位、通知、台股、K 線設定、卡片位置、後台 token 都保留，後台網址不變；舊資料夾保留，確認沒問題後可自行刪除）。頂部列要重新登入一次才會換成新擴充。
 
 ## 常用指令
 
@@ -38,7 +50,7 @@ journalctl --user -u market-ticker -f      # 日誌
 market-ticker                              # 手動開啟／把隱藏的卡片叫出來
 ```
 
-設定檔：`~/.config/market-ticker/config.toml`（幣種、透明度、字體、匯率更新間隔、後台埠）。
+Linux 設定檔：`~/.config/market-ticker/config.toml`（幣種、透明度、字體、匯率更新間隔、後台埠）。
 控制後台存的設定在 `~/.config/market-ticker/settings.json`（倉位、通知；幣種／透明度／字體有填就覆蓋 config.toml）。
 
 ## 測試

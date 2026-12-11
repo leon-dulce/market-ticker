@@ -28,6 +28,31 @@ AREA_H = 24                      # E: a strip under each row
 EXPANDED_H = 120                 # C: chart + volume under the clicked row
 
 
+def quote_lines(store: PriceStore) -> list[str]:
+    """Plain-text prices and position P&L for the tray menu / tooltip (macOS menu bar and the
+    Windows tray have no room for the GNOME top-bar text, so this is their quick view)."""
+    lines = []
+    for sym in store.symbols:
+        shown = store.display(sym)
+        if shown:
+            price, change_text, _chg, stale = shown
+            lines.append(f"{sym}  {price}  {change_text}" + ("（未更新）" if stale else ""))
+        else:
+            lines.append(f"{sym}  —")
+        for left, right, _pnl, _stale in store.position_rows(sym):
+            lines.append(f"    {left}  {right}")
+    for code in store.tw_symbols:
+        shown = store.tw_display(code)
+        if shown:
+            name, price, change_text, _chg, stale = shown
+            lines.append(f"{code} {name[:4]}  {price}  {change_text}" + ("（未更新）" if stale else ""))
+        else:
+            lines.append(f"{code}  —")
+        for left, right, _pnl, _stale in store.tw_position_rows(code):
+            lines.append(f"    {left}  {right}")
+    return lines
+
+
 def chart_colors(key: str, mode: str) -> tuple[str, str]:
     """(up, down) colours: per-market convention unless one convention is forced."""
     if mode == "green_up":
@@ -71,6 +96,8 @@ class TickerWidget(QWidget):
 
         self.setWindowTitle("Market Ticker")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        # macOS hides Tool windows while the app is inactive, i.e. almost always for a ticker.
+        self.setAttribute(Qt.WidgetAttribute.WA_MacAlwaysShowToolWindow)
         self._apply_flags()
 
         self.grid = QGridLayout(self)
@@ -505,6 +532,26 @@ class TickerWidget(QWidget):
 
     def build_menu(self, parent) -> QMenu:
         m = QMenu(parent)
+        self.populate_menu(m)
+        return m
+
+    def build_tray_menu(self) -> QMenu:
+        """Tray menu with live prices on top, refreshed each time it opens."""
+        m = QMenu()
+
+        def refresh():
+            m.clear()
+            for line in quote_lines(self.store):
+                a = m.addAction(line)
+                a.setEnabled(False)
+            m.addSeparator()
+            self.populate_menu(m)
+
+        m.aboutToShow.connect(refresh)
+        refresh()
+        return m
+
+    def populate_menu(self, m: QMenu) -> None:
         other = "TWD" if self.state.currency == "USDT" else "USDT"
         m.addAction(f"切換成 {other}（雙擊卡片）", self.toggle_currency)
         top = QAction("永遠在最上層", m, checkable=True, checked=self.state.always_on_top)
@@ -534,7 +581,6 @@ class TickerWidget(QWidget):
         m.addAction("開啟控制後台…", self.admin_requested.emit)
         m.addSeparator()
         m.addAction("結束", self.quit_requested.emit)
-        return m
 
     def toggle_currency(self) -> None:
         self.set_currency("TWD" if self.state.currency == "USDT" else "USDT")

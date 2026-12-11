@@ -227,6 +227,10 @@ button.small { padding: 3px 10px; font-size: 12px; }
     <p class="hint">立即套用。C 樣式：單擊卡片上的某一列展開／收起（雙擊仍是切換幣別，拖曳仍是移動卡片）。K 線視窗（F）：卡片右鍵「K 線圖」→「開啟 K 線視窗」，每個標的一格，可拖曳、縮放、右鍵設定置頂；週期和卡片分開設定，開著關掉程式的話下次會自動再開。卡片右鍵「K 線圖」也能切換樣式與週期。
       加密幣：1 日＝30 分 K、1 週＝4 小時 K、1 月＝日 K、1 年＝週 K。台股：1 日＝5 分 K、1 週＝60 分 K（今天的盤中資料由程式自己每 5 秒累積，重開後從重開時開始；之前的交易日用 Yahoo 補），1 月＝日 K、1 年＝週 K（證交所／櫃買）。</p>
     <h2>程式</h2>
+    <div class="actions" id="autostartRow" hidden>
+      <label class="check"><input type="checkbox" id="autostartBox">開機（登入）後自動啟動</label>
+      <span class="hint" id="autostartInfo"></span>
+    </div>
     <div class="actions"><button class="btn ghost" data-act="restart">重新啟動 market-ticker</button></div>
   </section>
 
@@ -756,8 +760,29 @@ document.addEventListener("click", async e => {
 });
 
 if (!token) showAuthErr("缺少 token：請從小卡片右鍵「開啟控制後台…」開啟這個頁面。");
+// ---- 開機自動啟動 ----------------------------------------------------------------
+const PLATFORM_NAME = { linux: "Linux", macos: "macOS", windows: "Windows" };
+function renderAutostart(a) {
+  const row = $("#autostartRow");
+  if (!a || !a.available) { row.hidden = true; return; }
+  row.hidden = false;
+  $("#autostartBox").checked = !!a.enabled;
+  $("#autostartInfo").textContent = `${PLATFORM_NAME[a.platform] || a.platform}：${a.method}`;
+}
+async function loadAutostart() {
+  try { renderAutostart(await api("GET", "autostart")); } catch (e) { /* hidden until it works */ }
+}
+$("#autostartBox").addEventListener("change", async e => {
+  const want = e.target.checked;
+  e.target.disabled = true;
+  try { renderAutostart(await api("PUT", "autostart", { enabled: want })); toast(want ? "已設定開機自動啟動" : "已取消開機自動啟動"); }
+  catch (err) { e.target.checked = !want; toast(err.message, true); }
+  finally { e.target.disabled = false; }
+});
+
 poll();
 setInterval(poll, 1000);
+loadAutostart();
 </script>
 </body>
 </html>
