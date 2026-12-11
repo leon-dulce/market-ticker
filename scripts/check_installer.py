@@ -51,16 +51,39 @@ def run_value() -> str | None:
 
 
 def windows() -> None:
-    setup = next(OUT.glob("*Windows-Setup.exe"))
-    target = Path(tempfile.mkdtemp(prefix="mt-inst-")) / NAME
+    setups = list(OUT.glob("*Windows-Setup.exe"))
+    if not check("installer was built", len(setups) == 1):
+        return
+    setup = setups[0]
+    # resolve(): the long path, so /DIR and the registry value are spelled the same way
+    target = Path(tempfile.mkdtemp(prefix="mt-inst-")).resolve() / NAME
+    try:
+        _windows(setup, target)
+    finally:
+        for name in ("install.log", "upgrade.log"):
+            p = target.parent / name
+            if p.exists():
+                print(f"---- {name} (tail)")
+                print("\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
+        log = Path(os.environ["LOCALAPPDATA"]) / "market-ticker" / "state" / "market-ticker.log"
+        if log.exists():
+            print("---- app log (tail)")
+            print("\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-20:]))
+
+
+def _windows(setup: Path, target: Path) -> None:
     exe = target / f"{NAME}.exe"
     log = Path(os.environ["LOCALAPPDATA"]) / "market-ticker" / "state" / "market-ticker.log"
     os.environ["QT_QPA_PLATFORM"] = "offscreen"          # inherited by the app and by --quit
-    silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", f"/DIR={target}", "/TASKS=autostart"]
+    # /NORESTARTAPPLICATIONS: Inno must not restart what it closed, or a "starts again" check
+    # below could pass on a copy it started.
+    silent = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NORESTARTAPPLICATIONS",
+              f"/DIR={target}", "/TASKS=autostart"]
 
     r = subprocess.run([str(setup), *silent, f"/LOG={target.parent / 'install.log'}"], timeout=300)
     check("install exits 0", r.returncode == 0)
-    check("app installed", exe.exists())
+    if not check("app installed", exe.exists()):
+        return
     check("start-at-login entry points at the app", run_value() == f'"{exe}"')
 
     def started() -> bool:
@@ -69,6 +92,10 @@ def windows() -> None:
     seen = log.read_text(encoding="utf-8", errors="replace").count("control panel on") if log.exists() else 0
     app = subprocess.Popen([str(exe)])
     check("installed app starts", wait_for(started, 90))
+    time.sleep(2)
+    # Must still run, or "the upgrade stopped it" below would pass for an app that crashed.
+    if not check("app is running before the upgrade", app.poll() is None):
+        return
 
     r = subprocess.run([str(setup), *silent, f"/LOG={target.parent / 'upgrade.log'}"], timeout=300)
     check("upgrade over a running copy exits 0", r.returncode == 0)
@@ -77,19 +104,21 @@ def windows() -> None:
     seen = log.read_text(encoding="utf-8", errors="replace").count("control panel on")
     app = subprocess.Popen([str(exe)])
     check("app starts again after the upgrade", wait_for(started, 90))
-    uninstaller = next(target.glob("unins*.exe"))
+    time.sleep(2)
+    if not check("app is running before the uninstall", app.poll() is None):
+        return
+    uninstallers = list(target.glob("unins*.exe"))
+    if not check("uninstaller present", len(uninstallers) == 1):
+        app.kill()
+        return
+    uninstaller = uninstallers[0]
     # The uninstaller re-launches itself from a temp copy and returns at once: wait for its effect.
     subprocess.run([str(uninstaller), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], timeout=300)
     check("uninstall stopped the app", wait_for(lambda: app.poll() is not None, 60))
     check("uninstall removed the files", wait_for(lambda: not exe.exists(), 60))
-    check("uninstall removed the login entry", run_value() is None)
+    check("uninstall removed the login entry", wait_for(lambda: run_value() is None, 30))
     if app.poll() is None:
         app.kill()
-    for name in ("install.log", "upgrade.log"):
-        p = target.parent / name
-        if p.exists():
-            print(f"---- {name} (tail)")
-            print("\n".join(p.read_text(encoding="utf-8", errors="replace").splitlines()[-15:]))
 
 
 # ---- macOS ------------------------------------------------------------------------------
@@ -120,11 +149,14 @@ def macos() -> None:
         out = subprocess.run([str(exe), "--version"], capture_output=True, text=True, env=env, timeout=120)
         check("copied app answers --version", out.returncode == 0 and __version__ in out.stdout)
     finally:
-        subprocess.run(["hdiutil", "detach", str(mnt)], capture_output=True)
+        subprocess.run(["hdiutil", "detach", "-force", str(mnt)], capture_output=True)
 
 
 def main() -> int:
     if sys.platform.startswith("win"):
+        # build_app.py records whether the wizard got its Traditional Chinese text
+        check("installer has Traditional Chinese text",
+              (ROOT / "build" / "zh-tw.txt").read_text(encoding="utf-8").strip() == "yes")
         windows()
     elif sys.platform == "darwin":
         macos()

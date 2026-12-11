@@ -102,7 +102,11 @@ def make_dmg(app: Path, ver: str) -> Path:
 
 def find_iscc() -> str:
     # The real install first (its Languages folder sits next to it; choco's iscc is a shim).
-    found = sorted(Path("C:/").glob("Program Files*/Inno Setup */ISCC.exe"), reverse=True)
+    def major(p: Path) -> int:   # "Inno Setup 10" is newer than "Inno Setup 6"
+        digits = "".join(ch for ch in p.parent.name if ch.isdigit())
+        return int(digits or 0)
+
+    found = sorted(Path("C:/").glob("Program Files*/Inno Setup */ISCC.exe"), key=major, reverse=True)
     for c in (*map(str, found), shutil.which("iscc")):
         if c and Path(c).exists():
             return c
@@ -130,6 +134,7 @@ def make_windows_setup(ver: str, icon: Path) -> Path:
     defines = [f"/DAppVersion={ver}", f"/DSourceDir={BUILD / 'dist' / NAME}",
                f"/DOutputDir={BUILD / 'out'}", f"/DIconFile={BUILD / 'icon.ico'}"]
     lang = zh_tw_messages(Path(iscc).parent)
+    (BUILD / "zh-tw.txt").write_text("yes" if lang else "no", encoding="utf-8")   # checked by CI
     if lang:
         defines.append(f"/DZhTwIsl={lang}")
     else:
